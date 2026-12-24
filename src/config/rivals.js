@@ -13,4 +13,8 @@ export const RIVAL_LAUNCHES = {
   roguelike: ['Kellerkind', 'Tausend Tode', 'Verlies nach Feierabend', 'Asche zu Asche', 'Der 43. Versuch', 'Permatod Deluxe'],
   party: ['Sofaschlacht', 'Wer zahlt, spült', 'Reise nach Jerusalem Online', 'Konfettikanone', 'Alle gegen Uwe', 'Polterabend'],
   simulation: ['Finanzamt-Simulator', 'Baggersee-Manager', 'Stellwerk', 'Hausmeister Pro', 'Kreisverkehr-Planer', 'Imkerei'],
+  horror: ['Das Haus am Ende', 'Nicht umdrehen', 'Stille Post', 'Zimmer 13', 'Der Anrufbeantworter', 'Schatten im Flur'],
+  racing: ['Vollgas Vollkasko', 'Asphaltfieber', 'Letzte Ausfahrt', 'Drift Nacht', 'Pole Position Paul', 'Haarnadel'],
+  strategy: ['Kaiser von Buxtehude', 'Tausend Türme', 'Grenzstein', 'Rat der Sieben', 'Feldherr Fritz', 'Der lange Winter'],
+  rpg: ['Chroniken von Irgendwo', 'Schwert und Schwager', 'Der Auserwählte 7', 'Runenbrot', 'Ewigental', 'Legende der Lende'],
 };

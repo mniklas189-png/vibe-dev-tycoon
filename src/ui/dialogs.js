@@ -61,8 +61,8 @@ const views = {
       <label class="field"><span>${N.name}</span><span class="with-button"><input name="name" type="text" maxlength="28" autocomplete="off" value="${esc(d.name)}">${old ? '' : btn('suggest', N.suggest)}</span></label>
       <p class="pitch" aria-live="polite">${pitch(d.name)}</p>
       ${d.error ? `<p class="error" role="alert">${N.nameMissing}</p>` : ''}
-      ${old ? '' : `<fieldset><legend>${N.genre}</legend><div class="choices">${Object.entries(B.genres).map(([id, g]) => `
-        <label class="choice"><input type="radio" name="genre" value="${id}"${d.genre === id ? ' checked' : ''}><span><strong>${t.genres[id].name}</strong>${t.genres[id].blurb}${state.fashion?.genre === id ? `<b class="hot">${t.fashion.tag(B.fashion.bonus)}</b>` : ''}${rivalTag(id)}
+      ${old ? '' : `<fieldset><legend>${N.genre}</legend><div class="choices genres">${Object.entries(B.genres).map(([id, g]) => `
+        <label class="choice"><input type="radio" name="genre" value="${id}"${d.genre === id ? ' checked' : ''}><span><strong>${t.genres[id].name}</strong><span class="blurb">${t.genres[id].blurb}</span>${state.fashion?.genre === id ? `<b class="hot">${t.fashion.tag(B.fashion.bonus)}</b>` : ''}${rivalTag(id)}
           <small>${N.facts.audience} ${factor(g.audience)}, ${N.facts.income} ${factor(g.income)}, ${N.facts.decline} ${factor(g.decline)}</small></span></label>`).join('')}</div></fieldset>`}
       <fieldset><legend>${N.assistant}</legend><div class="choices">${Object.values(ASSISTANTS).map((a) => `
         <label class="choice"><input type="radio" name="assistant" value="${a.id}"${d.assistant === a.id ? ' checked' : ''}><span><strong>${esc(a.name)}</strong>${t.assistant(a)}</span></label>`).join('')}</div></fieldset>

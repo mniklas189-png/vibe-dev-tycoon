@@ -35,6 +35,10 @@ const genres = {
   roguelike: { name: 'Roguelike', blurb: 'Solide in allem. Sterben gehört dazu.' },
   party: { name: 'Partyspiel', blurb: 'Viele Spieler, wenig Geld pro Kopf, schnell vergessen.' },
   simulation: { name: 'Simulation', blurb: 'Wenige Spieler, die gern bezahlen.' },
+  horror: { name: 'Horror', blurb: 'Alle schreien zum Start. Dann kennen sie das Ende.' },
+  racing: { name: 'Rennspiel', blurb: 'Schneller Start, breite Masse, spürbarer Verschleiß.' },
+  strategy: { name: 'Strategie', blurb: 'Kleine Runde. Zahlt gut und spielt jahrelang dieselbe Partie.' },
+  rpg: { name: 'Rollenspiel', blurb: 'Treue Fans mit Geld und einer Liste von Wünschen.' },
 };
 
 const tiers = { free: 'Free', plus: 'Plus', pro: 'Pro', studio: 'Studio-Vertrag' };
@@ -92,7 +96,7 @@ const topics = {
 
 const trophies = {
   firstRelease: ['Es lebt', 'Erstes Spiel veröffentlicht.'],
-  allGenres: ['Kann ja jeder', 'In allen vier Genres veröffentlicht.'],
+  allGenres: ['Kann ja jeder', 'In jedem Genre etwas veröffentlicht.'],
   fullHouse: ['Volles Regal', 'Fünf Spiele gleichzeitig live.'],
   bigCrowd: ['Der Server schwitzt', '500 Spieler in einem Spiel.'],
   firstSale: ['Loslassen', 'Erstes Spiel verkauft.'],

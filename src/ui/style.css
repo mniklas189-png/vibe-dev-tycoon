@@ -350,7 +350,11 @@ fieldset { border: 0; min-width: 0; }
   .big { font-size: 22px; }
   .trend { font-size: 17px; line-height: 1.57; }
   .sheet { padding: 18px 14px; }
-  .bids, .cards, .trophies, .choices, .choices.three, .sides, .options, .tiers { grid-template-columns: minmax(0, 1fr); }
+  .choices.genres { gap: 6px; }
+  .choices.genres .choice { flex-wrap: wrap; gap: 4px 8px; padding: 8px; }
+  .choices.genres .choice > span { flex: 1; min-width: 0; }
+  .choices.genres .blurb { display: none; }
+  .bids, .cards, .trophies, .choices:not(.genres), .choices.three, .sides, .options, .tiers { grid-template-columns: minmax(0, 1fr); }
   .sides section + section { border-left: 0; border-top: 2px solid var(--ink); }
 }
 @media (prefers-reduced-motion: reduce) {

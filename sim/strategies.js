@@ -17,7 +17,7 @@ export function makeBot(cfg) {
     patch: 'smart', // 'beta' | 'direct' | 'smart' | 'none' for content and major updates
     betaAbove: 0.2, // smart: run a beta above this shown risk
     sell: 'compare', // 'compare' | 'always' | 'never'
-    sellAt: 0.5, // compare: accept if offer >= low + sellAt * (high - low) of the projection
+    sellAt: 0, // compare: accept if offer >= low + sellAt * (high - low) of the projection. 0.5 was too picky: a free slot is worth something
     reserveDays: 6, // upgrade once cash covers this many days of the new tier's bill
     needNet: 0.6, // and once today's profit covers this share of the higher bill
     maxTier: 'studio',
@@ -251,6 +251,10 @@ export const PROBES = {
   roguelike: makeBot({ genre: 'roguelike' }),
   party: makeBot({ genre: 'party' }),
   simulation: makeBot({ genre: 'simulation' }),
+  horror: makeBot({ genre: 'horror' }),
+  racing: makeBot({ genre: 'racing' }),
+  strategy: makeBot({ genre: 'strategy' }),
+  rpg: makeBot({ genre: 'rpg' }),
   freelanceOnly: makeBot({ freelance: 'only' }),
   freeTierOnly: makeBot({ maxTier: 'free' }),
 };

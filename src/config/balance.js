@@ -30,8 +30,12 @@ export const BALANCE = {
   genres: {
     puzzle: { audience: 0.8, income: 1.0, decline: 0.8, market: 850 },
     roguelike: { audience: 1.0, income: 1.0, decline: 1.0, market: 900 },
-    party: { audience: 1.6, income: 0.8, decline: 1.35, market: 1350 },
+    party: { audience: 1.6, income: 0.8, decline: 1.35, market: 1230 },
     simulation: { audience: 0.6, income: 1.6, decline: 0.95, market: 550 },
+    horror: { audience: 1.35, income: 0.95, decline: 1.6, market: 1100 },
+    racing: { audience: 1.2, income: 0.95, decline: 1.15, market: 1000 },
+    strategy: { audience: 0.5, income: 1.5, decline: 0.65, market: 540 },
+    rpg: { audience: 0.75, income: 1.35, decline: 1.05, market: 660 },
   },
 
   live: {
@@ -87,7 +91,7 @@ export const BALANCE = {
     hypeMin: 0.25,
     rollbackDays: 3,
   },
-  beta: { points: 2, days: 1, detection: 0.85, hypeKept: 0.35, fixPoints: 1 },
+  beta: { points: 2, days: 1, detection: 0.85, hypeKept: 0.25, fixPoints: 1 },
 
   offers: {
     base: 8, perTrend: 0.2, minFactor: 3, maxFactor: 12, spread: 0.15,
@@ -147,7 +151,7 @@ export const BALANCE = {
 
   // Releases of rival studios [+]: announced in advance, may flop.
   rival: {
-    firstDay: 12, leadDays: [4, 6], pauseDays: [7, 12], crowdedDays: 6,
+    firstDay: 12, leadDays: [4, 6], pauseDays: [4, 8], crowdedDays: 6,
     flop: 0.3, // chance that nobody cares
     launchCut: 40, // percent fewer launch players for new games of the genre while it is crowded
     loss: [12, 22], // percent of players that live games of the genre lose at once

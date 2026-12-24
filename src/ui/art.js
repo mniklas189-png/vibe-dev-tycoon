@@ -17,6 +17,10 @@ const INK = {
   roguelike: ['#8f2d2a', '#1d1413', '#f0c9a8'],
   party: ['#2f7fb8', '#f7f8f4', '#ffd23f'],
   simulation: ['#6d7f52', '#1c2417', '#e6ead2'],
+  horror: ['#3d2c52', '#120c1a', '#d6ec7a'],
+  racing: ['#d4552a', '#22282c', '#f7f8f4'],
+  strategy: ['#2f5d7c', '#ead9b4', '#b5352c'],
+  rpg: ['#2f8074', '#f4e3b5', '#1d2c44'],
 };
 
 const motifs = {
@@ -66,6 +70,57 @@ const motifs = {
       }
     }
     return s;
+  },
+  // eyes in the dark
+  horror(r, [, dark, glow]) {
+    let s = `<path d="M0 ${H}V${(20 + r() * 20).toFixed(1)}L${W / 2} 4 ${W} ${(20 + r() * 20).toFixed(1)}V${H}z" fill="${dark}"/>`;
+    for (let row = 0; row < 5; row++) {
+      if (r() < 0.2) continue;
+      const x = 14 + r() * 56;
+      const y = 34 + row * 19;
+      const size = 3 + r() * 4;
+      for (const side of [0, size * 2.6]) {
+        s += `<circle cx="${(x + side).toFixed(1)}" cy="${y}" r="${size.toFixed(1)}" fill="${glow}"/><rect x="${(x + side - 0.8).toFixed(1)}" y="${(y - size * 0.8).toFixed(1)}" width="1.6" height="${(size * 1.6).toFixed(1)}" fill="${dark}"/>`;
+      }
+    }
+    return s;
+  },
+  // a road into the distance with a chequered line
+  racing(r, [, tar, white]) {
+    const top = 20 + r() * 56;
+    let s = `<path d="M${(top - 6).toFixed(1)} 34h12L${W + 8} ${H}H-8z" fill="${tar}"/>`;
+    for (let i = 0; i < 5; i++) {
+      const at = i / 5;
+      const y = 38 + 90 * at * at + 6 * at;
+      s += `<rect x="${(top + (W / 2 - top) * ((y - 34) / 94) - 1 - at * 3).toFixed(1)}" y="${y.toFixed(1)}" width="${(2 + at * 6).toFixed(1)}" height="${(5 + at * 11).toFixed(1)}" fill="${white}"/>`;
+    }
+    for (let i = 0; i < 24; i++) s += `<rect x="${(i % 12) * 8}" y="${10 + Math.floor(i / 12) * 8}" width="8" height="8" fill="${(i + Math.floor(i / 12)) % 2 ? tar : white}"/>`;
+    return s;
+  },
+  // a map of hexagons with flags
+  strategy(r, [, land, flag]) {
+    let s = '';
+    for (let y = 0; y < 6; y++) {
+      for (let x = 0; x < 4; x++) {
+        const cx = x * 28 + (y % 2) * 14;
+        const cy = y * 24 + 4;
+        if (r() < 0.4) continue;
+        s += `<path d="M${cx} ${cy - 14}l12 7v14l-12 7-12-7v-14z" fill="${land}"/>`;
+        if (r() < 0.3) s += `<path d="M${cx - 4} ${cy + 8}v-17l11 5-9 5v7z" fill="${flag}"/>`;
+      }
+    }
+    return s;
+  },
+  // mountains, a moon and a path
+  rpg(r, [, light, dark]) {
+    let s = `<circle cx="${(18 + r() * 60).toFixed(1)}" cy="${(20 + r() * 14).toFixed(1)}" r="${(9 + r() * 6).toFixed(1)}" fill="${light}"/>`;
+    for (let i = 0; i < 3; i++) {
+      const x = -10 + i * 34 + r() * 14;
+      const y = 42 + r() * 24;
+      s += `<path d="M${(x - 34).toFixed(1)} ${H}L${x.toFixed(1)} ${y.toFixed(1)} ${(x + 40).toFixed(1)} ${H}z" fill="${dark}"/><path d="M${x.toFixed(1)} ${y.toFixed(1)}l-7 17 8-5 8 5z" fill="${light}"/>`;
+    }
+    const end = 20 + r() * 56;
+    return `${s}<path d="M${(end - 12).toFixed(1)} ${H}q26-14 6-24t10-20" fill="none" stroke="${light}" stroke-width="4" stroke-dasharray="6 4"/>`;
   },
 };
 
