@@ -12,6 +12,8 @@ const title = (text) => `<h2 id="dialog-title" tabindex="-1" autofocus>${text}</
 const row = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
 const findGame = (state, id) => state.games.find((g) => g.id === id);
 
+const pitch = (name) => Object.values(t.ideas).flat().find(([n]) => n === name)?.[1] ?? '';
+
 // Dialogs that must be answered: Escape does not close them.
 export const MANDATORY = new Set(['over', 'damaged', 'otherTab']);
 
@@ -53,6 +55,7 @@ const views = {
     const factor = (v) => `×${fmt.factor(v)}`;
     return `<form class="sheet pad-sheet" data-form="new-project">${title(N.title)}
       <label class="field"><span>${N.name}</span><span class="with-button"><input name="name" type="text" maxlength="28" autocomplete="off" value="${esc(d.name)}">${btn('suggest', N.suggest)}</span></label>
+      <p class="pitch" aria-live="polite">${pitch(d.name)}</p>
       ${d.error ? `<p class="error" role="alert">${N.nameMissing}</p>` : ''}
       <fieldset><legend>${N.genre}</legend><div class="choices">${Object.entries(B.genres).map(([id, g]) => `
         <label class="choice"><input type="radio" name="genre" value="${id}"${d.genre === id ? ' checked' : ''}><span><strong>${t.genres[id].name}</strong>${t.genres[id].blurb}${state.fashion?.genre === id ? `<b class="hot">${t.fashion.tag(B.fashion.bonus)}</b>` : ''}

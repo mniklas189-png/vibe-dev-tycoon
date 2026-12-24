@@ -211,12 +211,21 @@ function toast(html, tone = 'info') {
 
 // ---------- input ----------
 
-function suggestName() {
+const isIdea = (name) => Object.values(t.ideas).flat().some(([n]) => n === name);
+
+// An unused idea for this genre, never the same twice in a row.
+function suggestName(genre) {
   const used = new Set([...state.games, ...state.projects].map((x) => x.name));
   if (open?.name) used.add(open.name);
-  const free = t.newProject.names.filter((n) => !used.has(n));
-  const list = free.length ? free : t.newProject.names;
+  const names = t.ideas[genre].map(([n]) => n);
+  const free = names.filter((n) => !used.has(n));
+  const list = free.length ? free : names;
   return list[Math.floor(Math.random() * list.length)]; // a label only, no game roll
+}
+function newIdea() {
+  open.name = suggestName(open.genre);
+  open.error = false;
+  dialog.querySelector('input[name=name]').value = open.name;
 }
 
 const actions = {
@@ -239,11 +248,8 @@ const actions = {
     else scrollTo(0, 0);
   },
 
-  'new-project': () => show({ kind: 'newProject', name: suggestName(), genre: 'roguelike', assistant: 'careful', points: Math.floor(state.points) }),
-  suggest() {
-    open.name = suggestName();
-    dialog.querySelector('input[name=name]').value = open.name;
-  },
+  'new-project': () => show({ kind: 'newProject', name: suggestName('roguelike'), genre: 'roguelike', assistant: 'careful', points: Math.floor(state.points) }),
+  suggest: newIdea,
   invest: (id, el) => E.investPoints(state, id, Number(el.dataset.n)),
   release(id) {
     const p = state.projects.find((x) => x.id === id);
@@ -334,6 +340,7 @@ dialog.addEventListener('input', (event) => {
   if (open?.kind === 'newProject') {
     open[name] = name === 'points' ? Number(value) : value;
     if (name === 'name') open.error = false;
+    if (name === 'genre' && isIdea(open.name)) newIdea(); // a name of one's own stays
   } else if (open?.kind === 'patch' && name === 'patch-type') open.type = value;
   renderDialog();
 });

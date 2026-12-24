@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BALANCE as B, TROPHIES, TOPICS } from '../src/config/balance.js';
+import { RIVAL_GAMES } from '../src/config/rivals.js';
 import * as E from '../src/core/engine.js';
 import * as F from '../src/core/formulas.js';
 import { serialize, parseSave } from '../src/core/save.js';
@@ -177,6 +178,14 @@ test('trophies are awarded once and stay', () => {
   E.releaseProject(s, s.projects[0].id);
   assert.equal(s.trophies.firstRelease, 0);
   assert.equal(s.log.filter((l) => l.key === 'trophy').length, 1);
+});
+
+test('project ideas: enough per genre, short unique names, none taken by a rival', () => {
+  assert.deepEqual(Object.keys(t.ideas), Object.keys(B.genres));
+  const all = Object.values(t.ideas).flat();
+  for (const list of Object.values(t.ideas)) assert.ok(list.length >= 20);
+  for (const [name, pitch] of all) assert.ok(name.length <= 28 && pitch.length > 10 && pitch.length <= 75, name);
+  assert.equal(new Set([...all.map(([n]) => n), ...RIVAL_GAMES]).size, all.length + RIVAL_GAMES.length);
 });
 
 test('every topic, trophy and promise has its text', () => {

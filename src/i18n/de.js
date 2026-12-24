@@ -1,6 +1,8 @@
 // All German UI text. For English: copy this file, translate it, and switch the import in ui/text.js.
 // Assistant names never appear here, they come from config/assistants.js.
 
+import { ideas } from './ideas.de.js';
+
 const nf = (digits) => new Intl.NumberFormat('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const whole = nf(0);
 const one = nf(1);
@@ -111,7 +113,7 @@ const trophies = {
 export const t = {
   locale: 'de',
   title: 'Vibe Dev Tycoon',
-  genres, tiers, updates, regressions, broken, buyers, promises, topics, trophies,
+  ideas, genres, tiers, updates, regressions, broken, buyers, promises, topics, trophies,
 
   fashion: {
     paper: 'Branchenblatt', title: (g) => `${g} ist angesagt`,
@@ -274,15 +276,12 @@ export const t = {
   },
 
   newProject: {
-    title: 'Neues Projekt', name: 'Name', suggest: 'Anderer Name', genre: 'Genre', assistant: 'Assistent',
+    title: 'Neues Projekt', name: 'Name', suggest: 'Andere Idee', genre: 'Genre', assistant: 'Assistent',
     points: 'KI-Punkte jetzt einplanen', pointsLeft: (n) => `Danach übrig: ${fmt.pts(n)}`,
     noPoints: 'Gerade keine Punkte frei. Du kannst später welche nachlegen.',
     quality: 'Erwartete Qualität', duration: (d) => `Bauzeit etwa ${fmt.days(d)}`, tooFew: (min) => `Für einen Release braucht es mindestens ${min}.`,
     submit: 'Projekt starten', nameMissing: 'Ein Name muss sein. „Unbenannt 3“ gibt es schon.',
     facts: { audience: 'Publikum', income: 'Geld/Spieler', decline: 'Alterung' },
-    names: ['Kellerkoller', 'Pixelwurst', 'Bug oder Feature', 'Moosbart', 'Doppelsprung', 'Tetrapack', 'Gabelstapler-Saga', 'Nur noch ein Zug',
-      'Schleimhausen', 'Kaffeepause 2', 'Rolltreppe des Todes', 'Aktenordner X', 'Hühnerstall-Tycoon', 'Ein Käse namens Uwe', 'Kabelsalat', 'Zimmer 404',
-      'Bodenlos', 'Die Siedlung im Keller', 'Socken-Roulette', 'Letzte Wurst', 'Nullpointer Nights', 'Funkloch', 'Dosenöffner', 'Müder Drache'],
   },
 
   patch: {

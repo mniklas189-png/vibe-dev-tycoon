@@ -19,6 +19,7 @@ npm run sim    # 300 runs per strategy; "node sim/run.js 1000 360" for runs and 
 | `src/config/balance.js` | every tunable number |
 | `src/config/assistants.js` | assistant names and their trade-off, the only place the names appear |
 | `src/config/rivals.js` | names of the bot studios and their games |
+| `src/i18n/ideas.de.js` | project ideas per genre |
 | `src/i18n/de.js` | all UI text; for English add `en.js` and switch the export in `src/ui/text.js` |
 | `src/core/` | rules without browser, clock or `Math.random`: `formulas`, `engine`, `save`, `rng` |
 | `src/ui/` | `app` (clock, input, saving), `desk` and `dialogs` (markup), `sound`, `art`, `morph`, `style.css` |
