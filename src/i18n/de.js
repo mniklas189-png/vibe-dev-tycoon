@@ -1,0 +1,303 @@
+// All German UI text. For English: copy this file, translate it, and switch the import in ui/text.js.
+// Assistant names never appear here, they come from config/assistants.js.
+
+const nf = (digits) => new Intl.NumberFormat('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const whole = nf(0);
+const one = nf(1);
+const two = nf(2);
+const minus = (s) => s.replace('-', '−');
+
+export const fmt = {
+  int: (v) => minus(whole.format(Math.round(v) || 0)),
+  dec: (v) => minus(one.format(Math.abs(v) < 0.05 ? 0 : v)),
+  factor: (v) => new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 }).format(v),
+  points: (v) => (Number.isInteger(v) ? whole.format(v) : one.format(v)),
+  money(v) {
+    if (Math.abs(v) < 0.005) return '0\u00a0$'; // no "−0 $"
+    const a = Math.abs(v);
+    if (a >= 1e6) return `${minus(two.format(v / 1e6))}\u00a0Mio.\u00a0$`;
+    return `${minus((a < 100 && !Number.isInteger(v) ? two : whole).format(v))}\u00a0$`;
+  },
+  signedMoney: (v) => (v > 0 ? '+' : '') + fmt.money(v),
+  signed: (v) => (v > 0.05 ? '+' : '') + fmt.dec(v),
+  percent: (v) => `${fmt.int(v * 100)}\u00a0%`,
+  trend: (v) => `${fmt.signed(v)} % pro Tag`,
+  range: ([a, b], sign = '') => `${sign}${fmt.int(a)} bis ${sign}${fmt.int(b)}`,
+  days: (n) => (n === 1 ? '1 Tag' : `${whole.format(n)} Tage`),
+  pts: (n) => (n === 1 ? '1 Punkt' : `${fmt.points(n)} Punkte`),
+};
+
+const genres = {
+  puzzle: { name: 'Puzzle', blurb: 'Kleines Publikum, das ewig bleibt.' },
+  roguelike: { name: 'Roguelike', blurb: 'Solide in allem. Sterben gehört dazu.' },
+  party: { name: 'Partyspiel', blurb: 'Viele Spieler, wenig Geld pro Kopf, schnell vergessen.' },
+  simulation: { name: 'Simulation', blurb: 'Wenige Spieler, die gern bezahlen.' },
+};
+
+const tiers = { free: 'Free', plus: 'Plus', pro: 'Pro', studio: 'Studio-Vertrag' };
+
+const updates = {
+  hotfix: { name: 'Hotfix', blurb: 'Repariert Kleinkram und Laune.' },
+  content: { name: 'Content-Update', blurb: 'Neue Inhalte, neue Spieler.' },
+  major: { name: 'Major-Update', blurb: 'Großer Wurf. Setzt die Alterung zurück.' },
+};
+
+const regressions = {
+  controller: 'Controller-Support', typo: 'Schriftart im Menü', volume: 'Lautstärkeregler',
+  crashAlt: 'Alt-Tab ohne Absturz', achievements: 'Erfolge', physics: 'Sprungphysik',
+  memory: 'Speicherverbrauch', translation: 'Übersetzungen', shop: 'Shop', savegames: 'Spielstände',
+  multiplayer: 'Mehrspielermodus', framerate: 'Bildrate', tutorial: 'Tutorial',
+};
+// What players report once it is really broken.
+const broken = {
+  controller: 'Der Controller steuert jetzt nur noch das Menü. Rückwärts.',
+  typo: 'Das Menü spricht jetzt fließend Wingdings.',
+  volume: 'Es gibt zwei Lautstärken: stumm und Flughafen.',
+  crashAlt: 'Alt-Tab beendet das Spiel. Und manchmal den Browser.',
+  achievements: 'Alle haben „Spiel durchgespielt“. Beim Start.',
+  physics: 'Springen klappt. Landen ist jetzt optional.',
+  memory: 'Das Spiel belegt 31 GB. Für das Logo.',
+  translation: '„Speichern“ heißt jetzt „Verlassen“.',
+  shop: 'Der Shop verschenkt alles. Außer dem Umsatz.',
+  savegames: 'Spielstände von gestern sind jetzt philosophische Fragen.',
+  multiplayer: 'Mehrspieler läuft. Jeder für sich.',
+  framerate: 'Neun Bilder pro Sekunde. Kinoreif, sagt niemand.',
+  tutorial: 'Das Tutorial endet nicht mehr.',
+};
+
+const buyers = {
+  kaufrausch: 'Kaufrausch Interactive', onkel: 'Onkel Horst Beteiligungen', pixelgrab: 'Pixelgrab GmbH',
+  hedge: 'Heckenschnitt Capital', rentner: 'Zwei Rentner mit Bitcoin',
+};
+
+export const t = {
+  locale: 'de',
+  title: 'Vibe Dev Tycoon',
+  genres, tiers, updates, regressions, broken, buyers,
+
+  assistant: (a) => `Baut ${a.buildSpeed === 1 ? 'in Ruhe' : `${fmt.factor(a.buildSpeed)}-mal so schnell`}, Bug-Risiko ${a.risk < 1 ? '−' : '+'}${fmt.int(Math.abs(1 - a.risk) * 100)} %`,
+
+  header: {
+    cash: 'Kasse', income: 'Einnahmen/Tag', costs: 'Kosten/Tag', net: 'Netto/Tag',
+    day: (d) => `Tag ${fmt.int(d)}`, pause: 'Pause', play: 'Weiter', speed: (n) => `${n}×`,
+    controls: 'Zeit steuern', speedLabel: (n) => `Geschwindigkeit ${n}-fach`, dayProgress: 'Fortschritt des Tages',
+    waiting: 'Uhr wartet', running: 'Uhr läuft', paused: 'Pausiert',
+  },
+
+  debt: {
+    title: (d) => `Kasse im Minus. Noch ${fmt.days(d)} bis zur Pleite.`,
+    text: (cash) => `Dir fehlen ${fmt.money(-cash)}. Freelance-Job annehmen, Tarif senken oder ein Spiel verkaufen.`,
+  },
+
+  hints: {
+    start: 'Leg dein erstes Projekt an. 10 KI-Punkte liegen bereit, das reicht für ein ehrliches Mittelmaß.',
+    building: (min) => `Die Punkte werden Tag für Tag verbaut. Ab ${min} darfst du veröffentlichen, mehr heißt bessere Qualität.`,
+    ready: 'Du kannst jetzt veröffentlichen. Oder warten, bis alle Punkte verbaut sind. Beides ist eine Meinung.',
+    allBuilt: 'Alles verbaut. Veröffentlichen, oder noch Punkte nachlegen und später besser rauskommen.',
+    update: 'Jedes Spiel altert: Der Trend sinkt täglich. Ein Major-Update setzt das zurück, wenn es heil ankommt.',
+    offer: 'Ein Kaufangebot! Es verfällt nach 3 Tagen. Beim Öffnen hält die Uhr an.',
+    beta: 'Eine Beta ist fertig. Schau nach, was sie gefunden hat.',
+    fullPoints: 'Deine KI-Karte ist voll, neue Punkte verfallen. Ausgeben: bauen, updaten oder ein Freelance-Job.',
+    plus: (cost) => `Plus ist jetzt drin. Es kostet dann aber jeden Tag ${fmt.money(cost)}, auch an schlechten.`,
+    deadGame: (name) => `„${name}“ macht Verlust. Vom Markt nehmen macht den Platz frei.`,
+  },
+
+  projects: {
+    title: 'In Arbeit', create: 'Neues Projekt', none: 'Kein Projekt in Arbeit.',
+    limit: (n) => `Mehr als ${n} Projekte gleichzeitig passen nicht in einen Kopf.`,
+    by: (name) => `mit ${name}`,
+    progress: (done, planned) => `${fmt.points(done)} von ${fmt.points(planned)} Punkten verbaut`,
+    rate: (r) => `${fmt.pts(r)} pro Tag`,
+    qualityNow: 'Qualität jetzt', qualityDone: 'wenn fertig', notYet: 'noch nichts',
+    invest: (n) => `+${fmt.pts(n)}`, investLabel: (n, name) => `${fmt.pts(n)} in ${name} stecken`,
+    release: 'Veröffentlichen', releaseEarly: 'Jetzt schon veröffentlichen',
+    blocked: {
+      minPoints: (min) => `Veröffentlichen geht ab ${min} verbauten Punkten.`,
+      slots: 'Alle Plätze belegt. Erst verkaufen, vom Markt nehmen oder Tarif erhöhen.',
+    },
+    leftover: (n) => `${fmt.pts(n)} sind noch nicht verbaut und gehen verloren.`,
+    discard: 'Verwerfen',
+    discardTitle: (name) => `„${name}“ verwerfen?`, discardText: 'Die eingeplanten Punkte sind weg. Die Idee war eh aus der Dusche.',
+  },
+
+  games: {
+    title: 'Live', slots: (n, max) => `${n} von ${max} Plätzen belegt`, free: 'Freier Platz',
+    freeText: 'Hier könnte dein nächstes Spiel liegen.', build: (n) => `Build ${n}`,
+    profit: 'Gewinn/Tag', players: 'Spieler', reviews: 'Reviews', quality: 'Qualität', trend: 'Trend',
+    of100: (v) => `${fmt.int(v)}/100`,
+    direction: (v) => (v > 0.5 ? 'wächst' : v < -0.5 ? 'schrumpft' : 'stabil'),
+    history: (n) => `Gewinn der letzten ${fmt.days(n)}`, historyEmpty: 'Noch keine Verkaufstage.',
+    historyBar: (day, net) => `Tag ${day}: ${fmt.signedMoney(net)}`,
+    historySummary: (list) => `Gewinn je Tag: ${list.map((h) => `Tag ${h.day} ${fmt.money(h.net)}`).join(', ')}`,
+    why: 'Woraus besteht der Trend?',
+    parts: { quality: 'Qualität', reviews: 'Reviews', ageing: 'Alterung', mood: 'Marktlaune', market: 'Markt gesättigt', total: 'Trend' },
+    clamped: (min, max) => `begrenzt auf ${min} bis +${max}`,
+    ageingNote: (days, rate) => `${fmt.days(days)} seit dem letzten Major, je −${fmt.dec(rate)}`,
+    marketNote: (s) => `${fmt.percent(s)} des Genre-Publikums erreicht`,
+    best: 'Bestseller', update: 'Update planen',
+    cooldown: (d) => `Nächstes Update in ${fmt.days(d)}`,
+    betaRunning: 'Beta läuft. Ergebnis morgen.', betaReady: 'Beta-Ergebnis ansehen',
+    broken: (r) => `Kaputt: ${r}`, rollback: 'Rollback', rollbackLeft: (d) => `Rollback noch ${fmt.days(d)} möglich`,
+    rollbackGone: 'Rollback-Frist abgelaufen. Das nächste heile Update hebt die Qualität wieder.',
+    retire: 'Vom Markt nehmen', retireTitle: (name) => `„${name}“ vom Markt nehmen?`,
+    retireText: (net) => `Es bringt gerade ${fmt.money(net)} pro Tag. Danach: nichts mehr, dafür ist der Platz frei. Das lässt sich nicht rückgängig machen.`,
+    offerOpen: 'Angebot offen',
+  },
+
+  ai: {
+    title: 'KI-Karte', points: (p, max) => `${fmt.points(p)} von ${max} Punkten`, perDay: (n) => `+${n} pro Tag`,
+    tier: (name) => `Tarif ${name}`, change: 'Tarif ändern',
+    pending: (name) => `Ab morgen: ${name}`,
+    freelance: 'Freelance-Job', freelanceTerms: (points, pay) => `${fmt.pts(points)} gegen ${fmt.money(pay)}`,
+    freelanceNote: 'Der erste Job am Tag zahlt am besten.', notEnough: (n) => `Dafür brauchst du ${fmt.pts(n)}.`,
+    overSlots: 'Mehr Spiele live als der Tarif erlaubt. Neue Releases sind gesperrt.',
+  },
+
+  receipt: {
+    title: 'Kassenbon', perDay: 'pro Tag, Stand jetzt', upkeep: 'Miete und Kaffee', tier: (n) => `KI-Tarif ${n}`,
+    servers: 'Server', sum: 'Netto', goal: 'Nächstes Ziel', goalsDone: 'Alle Ziele erreicht. Du darfst jetzt schlafen.',
+    footer: 'Vielen Dank für Ihren Einsatz',
+  },
+
+  offers: {
+    title: 'Angebot', from: (b) => `Von ${b}`, forGame: (g) => `für „${g}“`, open: 'Angebot öffnen',
+    left: (d) => (d < 1 ? `noch ${fmt.dec(Math.max(0.1, d))} Tage` : `noch ${fmt.dec(d)} Tage`),
+  },
+
+  log: { title: 'Logbuch', empty: 'Noch ist nichts passiert. Genieß es.', day: (d) => `Tag ${fmt.int(d)}` },
+
+  tour: {
+    progress: (n, max) => `Einarbeitung, ${n} von ${max}`,
+    next: 'Weiter', back: 'Zurück', skip: 'Überspringen', done: 'Alles klar', first: 'Erstes Projekt anlegen', replay: 'Tutorial ansehen',
+    steps: {
+      welcome: { title: 'Willkommen im Studio', text: (n) => `Das Studio bist du, ein Schreibtisch und ${fmt.money(n.cash)}. Zwei KI-Assistenten bauen deine Spiele, du triffst die Entscheidungen. Ziel: aus dem Kleingeld ein Vermögen machen.` },
+      money: { title: 'Deine Zahlen', text: (n) => `Kasse, Einnahmen, Kosten und was pro Tag übrig bleibt. Ein Tag dauert ${n.seconds} Sekunden. Ist die Kasse ${fmt.days(n.grace)} lang im Minus, ist das Studio pleite.` },
+      points: { title: 'KI-Punkte', text: (n) => `Damit baust du Spiele und Updates. Jeden Tag kommen ${n.perDay} dazu, bis die Karte voll ist. Geht das Geld aus, bringt ein Freelance-Job immer ein paar Dollar.` },
+      patch: { title: 'Veröffentlichen oder testen?', text: () => 'Spiele altern. Updates halten sie am Leben, können aber etwas kaputt machen. Du siehst vorher, was, und wie wahrscheinlich.',
+        options: (n) => [['Direkt veröffentlichen', 'Voller Hype, volles Risiko.'], ['Erst eine Beta', `Kostet ${fmt.pts(n.betaPoints)}, ${fmt.days(n.betaDays)} und Hype. Findet die meisten Fehler, nicht alle.`]] },
+      sell: { title: 'Verkaufen oder behalten?', text: () => 'Ab und zu will jemand eines deiner Spiele kaufen. Dann zählen der Trend und deine Nerven.',
+        options: () => [['Verkaufen', 'Geld sofort, Platz frei, Spiel für immer weg.'], ['Behalten', 'Vielleicht mehr Geld. Vielleicht auch nicht.']] },
+      start: { title: 'Hier geht es los', text: (n) => `Plane Punkte ein, warte, bis mindestens ${n.minPoints} verbaut sind, und veröffentliche. Wenn du etwas liest oder entscheidest, hält die Uhr an.` },
+    },
+  },
+
+  newProject: {
+    title: 'Neues Projekt', name: 'Name', suggest: 'Anderer Name', genre: 'Genre', assistant: 'Assistent',
+    points: 'KI-Punkte jetzt einplanen', pointsLeft: (n) => `Danach übrig: ${fmt.pts(n)}`,
+    noPoints: 'Gerade keine Punkte frei. Du kannst später welche nachlegen.',
+    quality: 'Erwartete Qualität', duration: (d) => `Bauzeit etwa ${fmt.days(d)}`, tooFew: (min) => `Für einen Release braucht es mindestens ${min}.`,
+    submit: 'Projekt starten', nameMissing: 'Ein Name muss sein. „Unbenannt 3“ gibt es schon.',
+    facts: { audience: 'Publikum', income: 'Geld/Spieler', decline: 'Alterung' },
+    names: ['Kellerkoller', 'Pixelwurst', 'Bug oder Feature', 'Moosbart', 'Doppelsprung', 'Tetrapack', 'Gabelstapler-Saga', 'Nur noch ein Zug',
+      'Schleimhausen', 'Kaffeepause 2', 'Rolltreppe des Todes', 'Aktenordner X', 'Hühnerstall-Tycoon', 'Ein Käse namens Uwe', 'Kabelsalat', 'Zimmer 404',
+      'Bodenlos', 'Die Siedlung im Keller', 'Socken-Roulette', 'Letzte Wurst', 'Nullpointer Nights', 'Funkloch', 'Dosenöffner', 'Müder Drache'],
+  },
+
+  patch: {
+    title: (name) => `Update für „${name}“`, form: 'Freigabeformular', type: 'Welches Update?',
+    points: (n) => fmt.pts(n),
+    upside: 'Das bringt es wahrscheinlich', quality: 'Qualität', reviews: 'Reviews', players: 'Spieler sofort',
+    ageingReset: (d) => `Alterung zurück auf null (gerade ${fmt.days(d)}). Danach altert das Spiel etwas schneller.`,
+    noAgeingReset: 'Die Alterung läuft weiter.',
+    hypeLow: (v) => `Das letzte Update ist noch frisch: Hype nur bei ${fmt.percent(v)}.`,
+    risk: 'Das könnte kaputtgehen', couldBreak: (r) => r, probability: 'Wahrscheinlichkeit',
+    damage: 'Falls es passiert, statt des Gewinns', income: 'Einnahmen', incomeAbs: ([a, b]) => `etwa ${fmt.money(-a)} bis ${fmt.money(-b)} pro Tag`,
+    rollbackNote: (d) => `Rollback geht ${fmt.days(d)} lang. Er holt den alten Build zurück, aber weder Punkte noch Reviews noch Spieler.`,
+    offerNote: (amount) => `Für dieses Spiel liegt ein Angebot über ${fmt.money(amount)} vor. Geht das Update schief, zieht der Käufer es zurück.`,
+    replaceNote: 'Der aktuelle Build ist kaputt. Mit dem neuen Update entfällt der Rollback dorthin.',
+    direct: 'Direkt veröffentlichen', directText: 'Voller Hype, sofort live. Ob alles hält, steht dann in den Reviews.',
+    beta: 'Beta starten', betaText: (kept, det) => `Findet einen Bug in ${fmt.percent(det)} der Fälle. Vom Hype (Spieler und Reviews) bleiben ${fmt.percent(kept)}.`,
+    cost: (p, d) => `${fmt.pts(p)}, ${d === 0 ? 'sofort' : fmt.days(d)}`, betaFix: (p) => `Beheben kostet danach ${fmt.pts(p)}.`,
+    short: (n) => `Dir fehlen ${fmt.pts(n)}.`,
+  },
+
+  beta: {
+    title: (name) => `Beta-Ergebnis für „${name}“`,
+    clear: 'Kein Fehler gefunden', clearText: (r) => `Das heißt nicht, dass keiner da ist. Restrisiko etwa ${r}.`,
+    found: (r) => `Fehler gefunden: ${r}`, foundText: 'Die Beta-Tester sind höflich, aber bestimmt.',
+    release: 'Veröffentlichen', releaseAnyway: 'Trotzdem veröffentlichen', releaseAnywayText: 'Der Fehler geht dann mit live: Statt des Gewinns kommt der Schaden.',
+    fix: (p) => `Für ${fmt.pts(p)} beheben und veröffentlichen`, cancel: 'Update einstampfen',
+    cancelText: (p) => `Die ${fmt.pts(p)} sind so oder so weg.`, gain: 'Was das Update bringt',
+  },
+
+  report: {
+    title: (name) => `${name}: Prognose und Wirklichkeit`, good: 'Heil angekommen', bad: (r) => `Kaputt: ${r}`,
+    goodText: { none: 'Direkt veröffentlicht, gut gegangen. Bitte nicht zur Gewohnheit machen. Oder doch.', clear: 'Die Beta fand nichts, und es war auch nichts.', fixed: 'Der Fehler blieb in der Beta. Niemand wird je davon erfahren.' },
+    missed: 'Die Beta hat den Fehler übersehen.', known: 'Der Fehler war bekannt. Immerhin keine Überraschung.',
+    value: 'Wert', predicted: 'Prognose', actual: 'Tatsächlich', bug: 'Bug-Risiko',
+    bugYes: 'eingetreten', bugNo: 'nicht eingetreten', profit: 'Gewinn/Tag', trend: 'Trend', before: (v) => `vorher ${v}`,
+    predictedBroken: 'mit Bug', rollback: 'Rollback machen', later: 'Erst mal so lassen', ok: 'Weiter',
+    rollbackText: (d) => `Rollback ist noch ${fmt.days(d)} möglich: alte Qualität zurück, Punkte, Reviews und Spieler nicht.`,
+  },
+
+  sell: {
+    title: (name) => `Kaufangebot für „${name}“`, from: (b) => `${b} schreibt:`,
+    letter: 'Wir möchten Ihr Spiel übernehmen. Vollständig, sofort und ohne Rückfragen.',
+    cash: 'Bargeld, sofort', left: 'Gültig', actual: 'Tatsächlicher Gewinn, letzte 3 Tage', trend: 'Trend heute',
+    projection: 'Schätzung: Gewinn, wenn du behältst', projectionText: (a, b) => `Über die nächsten ${a === b ? a : `${a} bis ${b}`} Tage, ohne weitere Updates. Eine Hochrechnung, kein Versprechen.`,
+    accept: 'Verkaufen', reject: 'Ablehnen', later: 'Später entscheiden',
+    confirmTitle: 'Wirklich verkaufen?',
+    confirmText: (name, amount) => `Du bekommst ${fmt.money(amount)}. „${name}“ und alle künftigen Einnahmen gehören dann dem Käufer. Endgültig.`,
+    betaNote: 'Das laufende Update geht mit über den Tisch.',
+    confirm: (amount) => `Ja, für ${fmt.money(amount)} verkaufen`, back: 'Zurück',
+    gone: 'Dieses Angebot gibt es nicht mehr.',
+  },
+
+  tier: {
+    title: 'KI-Tarif', intro: 'Wechsel gelten ab dem nächsten Tag. Runter geht immer.', current: 'Aktuell', pending: 'Ab morgen',
+    points: (n, max) => `${n} Punkte pro Tag, höchstens ${max}`, slots: (n) => `${n} Live-Plätze`, build: (r) => `Bautempo ${fmt.pts(r)} pro Tag`,
+    cost: (c) => (c ? `${fmt.money(c)} pro Tag` : 'kostenlos'), fee: (f) => `Einrichtung einmalig ${fmt.money(f)}`, feePaid: 'Einrichtung schon bezahlt',
+    choose: (n) => `Zu ${n} wechseln`, keep: 'Beim jetzigen bleiben', missing: (m) => `Dir fehlen ${fmt.money(m)}.`,
+    netAfter: (n) => `Netto dann etwa ${fmt.signedMoney(n)} pro Tag`,
+    slotNote: 'Bestehende Spiele bleiben beim Wechsel nach unten live. Neue Releases gehen erst wieder, wenn ein Platz frei ist.',
+    close: 'Schließen',
+  },
+
+  away: {
+    title: 'Du warst weg', days: 'Vergangene Tage', income: 'Einnahmen', costs: 'Kosten', net: 'Netto', ok: 'Weiterarbeiten',
+    note: 'Es wurde nichts veröffentlicht und nichts verkauft. Angebote und Rollback-Fristen haben gewartet.',
+    stopped: {
+      cap: (max) => `Nach ${max} Tagen hat das Studio Feierabend gemacht.`,
+      cash: 'Die Kasse war fast leer, darum blieb die Zeit vorher stehen.',
+      debt: 'Die Kasse ist im Minus. Die Zeit blieb stehen, der Countdown auch.',
+    },
+  },
+
+  over: {
+    title: 'Pleite', text: 'Drei Tage im Minus. Der Vermieter hat den Kaffee gepfändet.', days: 'Tage durchgehalten', released: 'Spiele veröffentlicht',
+    sold: 'Spiele verkauft', saleCash: 'Erlös aus Verkäufen', earned: 'Einnahmen aus Spielen', peak: 'Höchster Kassenstand', best: 'Bestes Spiel', restart: 'Neues Studio gründen',
+  },
+
+  system: {
+    damagedTitle: 'Spielstand beschädigt', damagedText: 'Der gespeicherte Stand lässt sich nicht lesen. Er bleibt unangetastet, bis du neu startest.', damagedOk: 'Neu starten',
+    otherTabTitle: 'Woanders geöffnet', otherTabText: 'Das Studio läuft in einem anderen Tab. Hier ist deshalb Pause.', otherTabOk: 'Hier weiterspielen',
+    noStorage: 'Dein Browser erlaubt kein Speichern. Beim Schließen ist der Fortschritt weg.',
+    restart: 'Neu anfangen', restartTitle: 'Studio aufgeben und neu anfangen?', restartText: 'Der aktuelle Spielstand wird gelöscht. Endgültig.', restartOk: 'Ja, neu anfangen',
+    cancel: 'Abbrechen', close: 'Schließen',
+  },
+
+  events: {
+    released: (p) => `„${p.name}“ ist live: ${fmt.int(p.players)} Spieler zum Start, Qualität ${fmt.int(p.quality)}.`,
+    retired: (p) => `„${p.name}“ vom Markt genommen. Es hat dir insgesamt ${fmt.money(p.earned)} gebracht.`,
+    projectReady: (p) => `„${p.name}“ läuft auf deinem Rechner. Reif für den Release.`,
+    patchGood: (p) => `${updates[p.type].name} für „${p.name}“ ist heil angekommen.`,
+    patchBroken: (p) => `„${p.name}“: ${broken[p.regression]}`,
+    rolledBack: (p) => `Rollback für „${p.name}“. Die Reviews erinnern sich trotzdem.`,
+    rollbackClosed: (p) => `Rollback-Frist für „${p.name}“ ist abgelaufen. Der Bug heißt jetzt Feature.`,
+    betaFound: (p) => `Beta von „${p.name}“ fand einen Fehler: ${regressions[p.regression]}.`,
+    betaClear: (p) => `Beta von „${p.name}“: kein Fehler gefunden.`,
+    betaCancelled: (p) => `Update für „${p.name}“ eingestampft.`,
+    offer: (p) => `${buyers[p.buyer]} bietet ${fmt.money(p.amount)} für „${p.name}“.`,
+    offerRejected: (p) => `${fmt.money(p.amount)} für „${p.name}“ abgelehnt.`,
+    offerExpired: (p) => `Das Angebot über ${fmt.money(p.amount)} für „${p.name}“ ist verfallen.`,
+    offerWithdrawn: (p) => `Der Käufer hat die neuen Reviews zu „${p.name}“ gelesen und zieht sein Angebot zurück.`,
+    sold: (p) => `„${p.name}“ für ${fmt.money(p.amount)} an ${buyers[p.buyer]} verkauft.`,
+    soldReport: (p) => `${p.days} Tage nach dem Verkauf: „${p.name}“ hat ${fmt.int(p.players)} Spieler und brachte ${buyers[p.buyer]} bisher ${fmt.money(p.earned)}. Du bekamst ${fmt.money(p.price)}.`,
+    soldClosed: (p) => `${buyers[p.buyer]} hat „${p.name}“ eingestellt. Dort brachte es ${fmt.money(p.earned)}, dir ${fmt.money(p.price)}.`,
+    tierChanged: (p) => `Neuer KI-Tarif: ${tiers[p.tier]}.`,
+    debt: (p) => `Kasse im Minus. ${fmt.days(p.days)} Zeit.`,
+    debtCleared: () => 'Kasse wieder im Plus. Die Bank tut, als wäre nichts gewesen.',
+    bankrupt: () => 'Das Studio ist pleite.',
+    goal: (p) => `Ziel erreicht: ${fmt.money(p.amount)}. ${['Die Miete steht.', 'Vierstellig. Mama ist beruhigt.', 'Das ist jetzt offiziell ein Studio.', 'Jemand hat „Imperium“ gesagt.', 'Ein Vermögen. Das war der Plan.'][p.index] ?? ''}`,
+  },
+};

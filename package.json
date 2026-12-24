@@ -1,0 +1,12 @@
+{
+  "name": "vibe-dev-tycoon",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/serve.js",
+    "test": "node --test test/*.test.js",
+    "sim": "node sim/run.js"
+  },
+  "engines": { "node": ">=20" }
+}

@@ -1,0 +1,539 @@
+// Game rules as plain functions on a plain state object. No DOM, no clock, no Math.random.
+// Actions return { ok: true, ... } or { ok: false, error }, and never throw on bad input.
+import { BALANCE as B, REGRESSIONS, BUYERS } from '../config/balance.js';
+import { ASSISTANTS } from '../config/assistants.js';
+import { nextRandom, between, pick } from './rng.js';
+import * as F from './formulas.js';
+
+export const SAVE_VERSION = 1;
+const fail = (error) => ({ ok: false, error });
+const LOG_LIMIT = 40;
+
+export function createState(seed) {
+  return {
+    version: SAVE_VERSION,
+    seed: seed >>> 0,
+    rng: seed >>> 0,
+    day: 0,
+    clock: 0, // elapsed share of the current day, 0..1
+    paused: false,
+    speed: 1,
+    cash: B.start.cash,
+    points: B.start.points,
+    tier: B.start.tier,
+    pendingTier: null,
+    paidTiers: [],
+    pendingFee: 0,
+    freelanceToday: 0,
+    projects: [],
+    games: [],
+    offers: [],
+    sold: [],
+    log: [],
+    nextId: 1,
+    firstOfferMade: false,
+    nextOfferDay: B.offers.firstOfferDay,
+    debtDaysLeft: null,
+    bankrupt: false,
+    goalIndex: 0,
+    unseenReport: null,
+    lastDay: null,
+    stats: { released: 0, sold: 0, saleCash: 0, earned: 0, freelance: 0, peakCash: B.start.cash, best: null, rollbacks: 0 },
+  };
+}
+
+function log(state, key, params = {}, tone = 'info') {
+  state.log.unshift({ id: state.nextId++, day: state.day, key, params, tone });
+  state.log.length = Math.min(state.log.length, LOG_LIMIT);
+}
+const findGame = (state, id) => state.games.find((g) => g.id === id);
+const spend = (state, points) => {
+  if (state.points < points) return false;
+  state.points -= points;
+  return true;
+};
+
+// ---------- money ----------
+
+function addCash(state, amount) {
+  state.cash = F.cents(state.cash + amount);
+  state.stats.peakCash = Math.max(state.stats.peakCash, state.cash);
+  if (state.cash >= 0 && state.debtDaysLeft !== null) {
+    state.debtDaysLeft = null;
+    log(state, 'debtCleared', {}, 'good');
+  }
+  while (state.goalIndex < B.goals.length && state.cash >= B.goals[state.goalIndex]) {
+    log(state, 'goal', { amount: B.goals[state.goalIndex], index: state.goalIndex }, 'good');
+    state.goalIndex++;
+  }
+}
+
+export function budget(state) {
+  let income = 0;
+  let servers = 0;
+  for (const g of state.games) {
+    const f = F.dailyFinance(g.players, g.genre);
+    income += f.income;
+    servers += f.costs;
+  }
+  const tier = B.tiers[state.tier].costPerDay;
+  const costs = servers + tier + B.upkeepPerDay;
+  return { income, servers, tier, upkeep: B.upkeepPerDay, costs, net: income - costs };
+}
+
+export function freelance(state) {
+  if (state.bankrupt) return fail('bankrupt');
+  if (!spend(state, B.freelance.points)) return fail('points');
+  const pay = F.freelancePay(state.freelanceToday);
+  state.freelanceToday++;
+  state.stats.freelance += pay;
+  addCash(state, pay);
+  return { ok: true, pay };
+}
+
+export function changeTier(state, tier) {
+  if (state.bankrupt) return fail('bankrupt');
+  if (!B.tiers[tier]) return fail('tier');
+  if (tier === (state.pendingTier ?? state.tier)) return { ok: true };
+  const paid = [...state.paidTiers];
+  let cash = state.cash;
+  // Changing one's mind before the switch refunds the fee of the pending tier.
+  const refund = state.pendingTier && state.pendingFee ? state.pendingTier : null;
+  if (refund) {
+    cash += state.pendingFee;
+    paid.splice(paid.indexOf(refund), 1);
+  }
+  const fee = tier === state.tier || paid.includes(tier) ? 0 : B.tiers[tier].setupFee;
+  if (fee > cash) return fail('cash');
+  if (fee > 0) paid.push(tier);
+  state.cash = F.cents(cash - fee);
+  state.paidTiers = paid;
+  state.pendingFee = fee;
+  state.pendingTier = tier === state.tier ? null : tier;
+  return { ok: true, fee };
+}
+
+// ---------- building ----------
+
+export function createProject(state, { name, genre, assistant, points = 0 }) {
+  if (state.bankrupt) return fail('bankrupt');
+  if (!Object.hasOwn(B.genres, genre) || !Object.hasOwn(ASSISTANTS, assistant)) return fail('input');
+  const clean = String(name ?? '').trim().slice(0, 28);
+  if (!clean) return fail('name');
+  if (state.projects.length >= B.build.maxProjects) return fail('projects');
+  const project = {
+    id: state.nextId++, name: clean, genre, assistant,
+    planned: 0, done: 0, createdDay: state.day,
+    variation: between(state, -B.build.variation, B.build.variation),
+  };
+  state.projects.push(project);
+  if (points > 0) investPoints(state, project.id, points);
+  return { ok: true, id: project.id };
+}
+
+export function investPoints(state, projectId, amount) {
+  const p = state.projects.find((x) => x.id === projectId);
+  if (!p || state.bankrupt) return fail('missing');
+  const n = Math.floor(Math.min(amount, state.points, B.build.maxPointsPerProject - p.planned));
+  if (!(n >= 1)) return fail(p.planned >= B.build.maxPointsPerProject ? 'projectFull' : 'points');
+  state.points -= n;
+  p.planned += n;
+  return { ok: true, invested: n };
+}
+
+export function discardProject(state, projectId) {
+  const i = state.projects.findIndex((x) => x.id === projectId);
+  if (i < 0) return fail('missing');
+  state.projects.splice(i, 1);
+  return { ok: true };
+}
+
+export function releaseBlock(state, project) {
+  if (project.done < B.build.minPoints) return 'minPoints';
+  if (state.games.length >= B.tiers[state.tier].slots) return 'slots';
+  return null;
+}
+
+export function releaseProject(state, projectId) {
+  const p = state.projects.find((x) => x.id === projectId);
+  if (!p || state.bankrupt) return fail('missing');
+  const blocked = releaseBlock(state, p);
+  if (blocked) return fail(blocked);
+  const quality = F.clamp(F.baseQuality(p.done) + p.variation, 1, 100);
+  const spread = B.live.reviewStartSpread;
+  const game = {
+    id: p.id, name: p.name, genre: p.genre, assistant: p.assistant,
+    quality,
+    reviews: F.clamp(quality + between(state, -spread, spread), 0, 100),
+    players: F.launchPlayers(quality, p.genre),
+    daysSinceMajor: 0, majors: 0, mood: 0, build: 1,
+    releasedDay: state.day,
+    lastReleaseDay: state.day - B.updateRules.hypeRecoveryDays, // full hype for the first update
+    history: [], earned: 0, drafts: {}, beta: null, broken: null, lastReport: null,
+  };
+  for (const type of Object.keys(B.updates)) game.drafts[type] = rollDraft(state, game, type);
+  state.projects.splice(state.projects.indexOf(p), 1);
+  state.games.push(game);
+  state.stats.released++;
+  log(state, 'released', { name: game.name, players: game.players, quality }, 'good');
+  return { ok: true, id: game.id };
+}
+
+export function retireGame(state, gameId) {
+  const g = findGame(state, gameId);
+  if (!g || state.bankrupt) return fail('missing');
+  removeGame(state, g);
+  log(state, 'retired', { name: g.name, earned: g.earned });
+  return { ok: true };
+}
+function removeGame(state, game) {
+  state.games = state.games.filter((g) => g !== game);
+  state.offers = state.offers.filter((o) => o.gameId !== game.id);
+  if (state.unseenReport === game.id) state.unseenReport = null;
+}
+
+// ---------- decision A: patches ----------
+
+// The complete outcome of a patch, beta result included, is rolled here, before the player
+// ever sees it, and lives in the save until this very patch is used up.
+function rollDraft(state, game, type) {
+  const triple = () => ({ quality: nextRandom(state), reviews: nextRandom(state), players: nextRandom(state) });
+  const regression = pick(state, Object.keys(REGRESSIONS[type]));
+  const risk = Math.min(
+    B.updates[type].risk * between(state, ...B.updateRules.riskSpread) * ASSISTANTS[game.assistant].risk,
+    B.updateRules.riskMax,
+  );
+  return {
+    regression,
+    risk: Math.round(risk * 100) / 100,
+    broken: nextRandom(state) < Math.round(risk * 100) / 100,
+    betaFinds: nextRandom(state) < B.beta.detection,
+    gainRoll: triple(),
+    damageRoll: triple(),
+  };
+}
+
+export function patchBlock(state, game) {
+  if (game.beta) return 'betaRunning';
+  if (state.day - game.lastReleaseDay < B.updateRules.cooldownDays) return 'cooldown';
+  return null;
+}
+
+function checkPatch(state, gameId, type, points) {
+  const game = findGame(state, gameId);
+  if (!game || state.bankrupt || !Object.hasOwn(B.updates, type)) return fail('missing');
+  const blocked = patchBlock(state, game);
+  if (blocked) return fail(blocked);
+  if (!spend(state, points)) return fail('points');
+  return { ok: true, game };
+}
+
+export function releasePatch(state, gameId, type) {
+  const check = checkPatch(state, gameId, type, B.updates[type]?.points);
+  if (!check.ok) return check;
+  const { game } = check;
+  const forecast = F.patchForecast(game, type, state.day, false);
+  return { ok: true, report: ship(state, game, type, forecast, 'none') };
+}
+
+export function startBeta(state, gameId, type) {
+  const check = checkPatch(state, gameId, type, (B.updates[type]?.points ?? 0) + B.beta.points);
+  if (!check.ok) return check;
+  const { game } = check;
+  game.beta = {
+    type, readyDay: state.day + B.beta.days, status: 'running',
+    points: B.updates[type].points + B.beta.points,
+  };
+  return { ok: true };
+}
+
+// What the beta dialog shows and the report later compares with: today's ranges, points paid so far.
+export const betaForecast = (game, day) =>
+  ({ ...F.patchForecast(game, game.beta.type, day, true), points: game.beta.points });
+
+const readyBeta = (state, gameId) => {
+  const game = findGame(state, gameId);
+  return game?.beta && game.beta.status !== 'running' && !state.bankrupt ? game : null;
+};
+
+export function releaseBeta(state, gameId, { fix = false } = {}) {
+  const game = readyBeta(state, gameId);
+  if (!game) return fail('missing');
+  const { type, status } = game.beta;
+  const forecast = betaForecast(game, state.day);
+  if (fix) {
+    if (status !== 'found') return fail('missing');
+    if (!spend(state, B.beta.fixPoints)) return fail('points');
+    game.drafts[type].broken = false;
+    forecast.points += B.beta.fixPoints;
+  }
+  game.beta = null;
+  return { ok: true, report: ship(state, game, type, forecast, fix ? 'fixed' : status) };
+}
+
+export function cancelBeta(state, gameId) {
+  const game = readyBeta(state, gameId);
+  if (!game) return fail('missing');
+  const { type } = game.beta;
+  game.beta = null;
+  game.drafts[type] = rollDraft(state, game, type);
+  log(state, 'betaCancelled', { name: game.name });
+  return { ok: true };
+}
+
+function ship(state, game, type, forecast, betaResult) {
+  const draft = game.drafts[type];
+  const before = { quality: game.quality, reviews: game.reviews, players: game.players };
+  const profitBefore = F.dailyFinance(game.players, game.genre).net;
+  const trendBefore = F.trendOf(game);
+  const viaBeta = betaResult !== 'none';
+  const gain = F.patchGain(game, type, state.day, viaBeta, draft.gainRoll);
+  const damage = draft.broken ? F.patchDamage(type, draft.regression, draft.damageRoll) : null;
+
+  game.build++;
+  if (damage) { // a broken patch brings the damage shown in the forecast and none of the gain
+    game.broken = {
+      regression: draft.regression, type, previousQuality: before.quality,
+      untilDay: state.day + B.updateRules.rollbackDays,
+    };
+    game.quality = F.clamp(game.quality - damage.quality, 1, 100);
+    game.reviews = F.clamp(game.reviews - damage.reviews, 0, 100);
+    game.players *= 1 - damage.players / 100;
+    const withdrawn = state.offers.some((o) => o.gameId === game.id);
+    state.offers = state.offers.filter((o) => o.gameId !== game.id);
+    log(state, 'patchBroken', { name: game.name, regression: draft.regression }, 'bad');
+    if (withdrawn) log(state, 'offerWithdrawn', { name: game.name }, 'bad');
+  } else {
+    game.broken = null; // a working build on top closes an older rollback window
+    game.players *= 1 + gain.players / 100;
+    game.quality = F.clamp(game.quality + gain.quality, 1, 100);
+    game.reviews = F.clamp(game.reviews + gain.reviews, 0, 100);
+    if (B.updates[type].resetsAgeing) {
+      game.daysSinceMajor = 0;
+      game.majors++;
+    }
+    log(state, 'patchGood', { name: game.name, type }, 'good');
+  }
+  game.players = Math.round(game.players);
+  game.lastReleaseDay = state.day;
+  game.drafts[type] = rollDraft(state, game, type);
+  game.lastReport = {
+    day: state.day, type, betaResult, forecast, broken: !!damage, before,
+    after: { quality: game.quality, reviews: game.reviews, players: game.players },
+    profitBefore, profitAfter: F.dailyFinance(game.players, game.genre).net,
+    trendBefore, trendAfter: F.trendOf(game),
+  };
+  state.unseenReport = game.id;
+  return game.lastReport;
+}
+
+export function rollback(state, gameId) {
+  const game = findGame(state, gameId);
+  if (!game?.broken || state.bankrupt) return fail('missing');
+  if (state.day >= game.broken.untilDay) return fail('expired');
+  game.quality = game.broken.previousQuality;
+  game.broken = null;
+  game.build++;
+  state.stats.rollbacks++;
+  log(state, 'rolledBack', { name: game.name });
+  return { ok: true };
+}
+
+export function markReportSeen(state) {
+  state.unseenReport = null;
+}
+
+// ---------- decision B: offers ----------
+
+export function acceptOffer(state, offerId) {
+  if (state.bankrupt) return fail('bankrupt');
+  const offer = state.offers.find((o) => o.id === offerId);
+  if (!offer || state.day >= offer.expiresDay) return fail('expired');
+  const game = findGame(state, offer.gameId);
+  if (!game) return fail('missing');
+  removeGame(state, game); // also removes the offer, so a second call finds nothing
+  state.stats.sold++;
+  state.stats.saleCash = F.cents(state.stats.saleCash + offer.amount);
+  state.sold.push({
+    id: game.id, name: game.name, buyer: offer.buyer, price: offer.amount, day: state.day,
+    earnedSince: 0, reports: 0, closed: false,
+    game: {
+      genre: game.genre, quality: game.quality, reviews: game.reviews, players: game.players,
+      daysSinceMajor: game.daysSinceMajor, majors: game.majors, mood: game.mood,
+    },
+  });
+  log(state, 'sold', { name: game.name, amount: offer.amount, buyer: offer.buyer }, 'good');
+  addCash(state, offer.amount);
+  return { ok: true, amount: offer.amount };
+}
+
+export function rejectOffer(state, offerId) {
+  const offer = state.offers.find((o) => o.id === offerId);
+  if (!offer || state.bankrupt) return fail('missing');
+  state.offers = state.offers.filter((o) => o !== offer);
+  log(state, 'offerRejected', { name: findGame(state, offer.gameId)?.name ?? '', amount: offer.amount });
+  return { ok: true };
+}
+
+const eligibleForOffer = (state) =>
+  state.games.filter((g) => {
+    const avg = F.averageProfit(g);
+    return avg !== null && avg > 0.5 && (!g.broken || g.broken.closed) && !state.offers.some((o) => o.gameId === g.id);
+  });
+
+function maybeCreateOffer(state) {
+  if (state.offers.length >= B.offers.maxOpen || state.day < state.nextOfferDay) return;
+  const candidates = eligibleForOffer(state);
+  if (!candidates.length) return;
+  const chance = B.offers.chancePerDay + B.offers.chancePerGame * candidates.length;
+  if (state.firstOfferMade && nextRandom(state) >= chance) return;
+  createOffer(state, pick(state, candidates));
+}
+
+export function createOffer(state, game) {
+  const variation = between(state, -B.offers.spread, B.offers.spread);
+  const offer = {
+    id: state.nextId++, gameId: game.id, buyer: pick(state, BUYERS),
+    amount: F.offerValue(F.averageProfit(game), F.trendOf(game), variation),
+    createdDay: state.day, expiresDay: state.day + B.offers.expiresDays,
+  };
+  state.offers.push(offer);
+  state.firstOfferMade = true;
+  state.nextOfferDay = offer.expiresDay + B.offers.cooldownDays;
+  log(state, 'offer', { name: game.name, amount: offer.amount, buyer: offer.buyer }, 'good');
+  return offer;
+}
+
+// ---------- the day ----------
+
+function agePlayers(state, g) {
+  g.players = Math.max(0, g.players * (1 + F.trendOf(g) / 100));
+  g.daysSinceMajor++;
+  const L = B.live;
+  g.mood = F.clamp(g.mood * L.moodDecay + between(state, -L.moodStep, L.moodStep), -L.moodMax, L.moodMax);
+}
+
+export function tickDay(state, { away = false } = {}) {
+  if (state.bankrupt) return;
+  state.day++;
+  state.freelanceToday = 0;
+  if (state.pendingTier) {
+    state.tier = state.pendingTier;
+    state.pendingTier = null;
+    state.pendingFee = 0;
+    log(state, 'tierChanged', { tier: state.tier });
+  }
+  const tier = B.tiers[state.tier];
+
+  let income = 0;
+  let costs = tier.costPerDay + B.upkeepPerDay;
+  for (const g of state.games) {
+    const f = F.dailyFinance(g.players, g.genre);
+    income += f.income;
+    costs += f.costs;
+    g.earned = F.cents(g.earned + f.net);
+    g.history.push({ day: state.day, net: F.cents(f.net), players: Math.round(g.players) });
+    g.history = g.history.slice(-B.live.historyDays);
+    if (!state.stats.best || g.earned > state.stats.best.earned) state.stats.best = { name: g.name, earned: g.earned };
+    agePlayers(state, g);
+  }
+  state.stats.earned = F.cents(state.stats.earned + income);
+  state.lastDay = { income: F.cents(income), costs: F.cents(costs) };
+  addCash(state, income - costs);
+
+  state.points = Math.min(tier.maxPoints, state.points + tier.pointsPerDay);
+
+  for (const p of state.projects) {
+    if (p.done >= p.planned) continue;
+    const before = p.done;
+    p.done = Math.min(p.planned, p.done + F.buildRate(state.tier, p.assistant));
+    if (before < B.build.minPoints && p.done >= B.build.minPoints) log(state, 'projectReady', { name: p.name }, 'good');
+  }
+
+  for (const g of state.games) {
+    if (g.beta?.status === 'running' && state.day >= g.beta.readyDay) {
+      const draft = g.drafts[g.beta.type];
+      g.beta.status = draft.broken && draft.betaFinds ? 'found' : 'clear';
+      log(state, g.beta.status === 'found' ? 'betaFound' : 'betaClear',
+        { name: g.name, regression: draft.regression }, g.beta.status === 'found' ? 'bad' : 'info');
+    }
+    if (g.broken) {
+      if (away) g.broken.untilDay++;
+      else if (state.day >= g.broken.untilDay && !g.broken.closed) {
+        g.broken.closed = true;
+        log(state, 'rollbackClosed', { name: g.name });
+      }
+    }
+  }
+
+  if (away) {
+    for (const o of state.offers) o.expiresDay++;
+    state.nextOfferDay++;
+    return;
+  }
+
+  for (const o of state.offers.filter((x) => state.day >= x.expiresDay)) {
+    log(state, 'offerExpired', { name: findGame(state, o.gameId)?.name ?? '', amount: o.amount });
+  }
+  state.offers = state.offers.filter((o) => state.day < o.expiresDay);
+  maybeCreateOffer(state);
+  followSoldGames(state);
+
+  if (state.cash < 0) {
+    if (state.debtDaysLeft === null) {
+      state.debtDaysLeft = B.debt.graceDays;
+      log(state, 'debt', { days: B.debt.graceDays }, 'bad');
+    } else if (--state.debtDaysLeft <= 0) {
+      state.bankrupt = true;
+      log(state, 'bankrupt', {}, 'bad');
+    }
+  }
+}
+
+function followSoldGames(state) {
+  const days = B.afterSale.reportDays;
+  for (const s of state.sold) {
+    if (s.reports >= days.length) continue;
+    const { net } = F.dailyFinance(s.game.players, s.game.genre);
+    if (!s.closed) {
+      if (net <= 0) s.closed = true;
+      else {
+        s.earnedSince = F.cents(s.earnedSince + net);
+        agePlayers(state, s.game);
+      }
+    }
+    if (state.day - s.day >= days[s.reports]) {
+      s.reports = s.closed ? days.length : s.reports + 1;
+      log(state, s.closed ? 'soldClosed' : 'soldReport', {
+        name: s.name, buyer: s.buyer, players: Math.round(s.game.players), net: F.cents(net),
+        earned: s.earnedSince, price: s.price, days: state.day - s.day,
+      });
+    }
+  }
+  state.sold = state.sold.filter((s) => s.reports < days.length);
+}
+
+// ---------- offline ----------
+
+// Runs up to the cap while nobody is watching. Never releases, sells or bankrupts, and
+// stops on the last day that still leaves cash at zero or above.
+export function catchUp(state, elapsedDays) {
+  const summary = { days: 0, income: 0, costs: 0, stopped: null, before: state.cash };
+  if (state.bankrupt || !(elapsedDays >= 1)) return summary;
+  const wanted = Math.floor(elapsedDays);
+  if (state.cash < 0) return { ...summary, stopped: 'debt' };
+  for (let i = 0; i < Math.min(wanted, B.offline.maxDays); i++) {
+    const next = structuredClone(state);
+    tickDay(next, { away: true });
+    if (next.cash < 0) {
+      summary.stopped = 'cash';
+      break;
+    }
+    Object.assign(state, next);
+    summary.days++;
+    summary.income += state.lastDay.income;
+    summary.costs += state.lastDay.costs;
+  }
+  if (!summary.stopped && wanted > B.offline.maxDays) summary.stopped = 'cap';
+  return summary;
+}

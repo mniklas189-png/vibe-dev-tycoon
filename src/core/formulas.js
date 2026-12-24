@@ -1,0 +1,131 @@
+// Pure formulas. No state changes, no randomness.
+import { BALANCE as B, REGRESSIONS } from '../config/balance.js';
+import { ASSISTANTS } from '../config/assistants.js';
+
+export const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+export const cents = (v) => Math.round(v * 100) / 100;
+
+export const baseQuality = (points) => 100 * (1 - Math.exp(-points / B.build.qualityScale));
+
+export function qualityRange(points) {
+  const q = baseQuality(points);
+  return [clamp(q - B.build.variation, 1, 100), clamp(q + B.build.variation, 1, 100)];
+}
+
+export const launchPlayers = (quality, genre) =>
+  Math.round(quality * B.live.playersPerQuality * B.genres[genre].audience);
+
+export const buildRate = (tier, assistant) => B.tiers[tier].buildRate * ASSISTANTS[assistant].buildSpeed;
+
+export function dailyFinance(players, genre) {
+  const income = players * B.live.incomePerPlayer * B.genres[genre].income;
+  const costs = B.live.serverBase + players * B.live.serverPerPlayer;
+  return { income, costs, net: income - costs };
+}
+
+export const ageingRate = (genre, majors) => B.genres[genre].decline * (1 + B.live.ageingPerMajor * majors);
+
+// The trend as a sum of named parts, so the UI can explain it.
+export function trendParts(game) {
+  const L = B.live;
+  const quality = (game.quality - L.qualityPivot) / L.trendDivisor;
+  const reviews = (game.reviews - L.reviewPivot) / L.trendDivisor;
+  const ageing = -game.daysSinceMajor * ageingRate(game.genre, game.majors);
+  const mood = game.mood || 0;
+  const raw = quality + reviews + ageing + mood;
+  const saturation = marketShare(game);
+  const market = raw > 0 ? -raw * saturation : 0;
+  return { quality, reviews, ageing, mood, market, saturation, total: clamp(raw + market, L.trendMin, L.trendMax) };
+}
+// Share of the genre audience a game has already reached; slows growth and hype alike.
+export const marketShare = (game) => clamp(game.players / B.genres[game.genre].market, 0, 1);
+export const trendOf = (game) => trendParts(game).total;
+
+// Future net profit without further updates: today's profit counts as day 0, the game
+// ends when a day would no longer make money. `drift` shifts the trend by a constant.
+export function holdValue(game, drift = 0) {
+  const g = { ...game };
+  let total = 0;
+  let days = 0;
+  while (days < B.projection.maxDays) {
+    const { net } = dailyFinance(g.players, g.genre);
+    if (net <= 0) break;
+    total += net;
+    days++;
+    const trend = clamp(trendOf(g) + drift, B.live.trendMin, B.live.trendMax);
+    g.players *= 1 + trend / 100;
+    g.daysSinceMajor++;
+    g.mood = (g.mood || 0) * B.live.moodDecay;
+  }
+  return { total, days };
+}
+export function projection(game) {
+  const low = holdValue(game, -B.projection.driftSpread);
+  const high = holdValue(game, B.projection.driftSpread);
+  return { low: low.total, high: high.total, lowDays: low.days, highDays: high.days };
+}
+
+export function averageProfit(game) {
+  const last = game.history.slice(-B.offers.minDays);
+  if (last.length < B.offers.minDays) return null;
+  return last.reduce((sum, h) => sum + h.net, 0) / last.length;
+}
+export const offerFactor = (trend) =>
+  clamp(B.offers.base + B.offers.perTrend * trend, B.offers.minFactor, B.offers.maxFactor);
+export const offerValue = (avgProfit, trend, variation = 0) => cents(avgProfit * offerFactor(trend) * (1 + variation));
+
+export const freelancePay = (jobsToday) => B.freelance.pay[Math.min(jobsToday, B.freelance.pay.length - 1)];
+
+export function hypeCharge(game, day) {
+  const R = B.updateRules;
+  return clamp((day - game.lastReleaseDay) / R.hypeRecoveryDays, R.hypeMin, 1);
+}
+
+const lerp = ([a, b], t) => a + (b - a) * t;
+const headroom = (value) => B.updateRules.headroomBase + (100 - value) / 100;
+
+// Effect of a patch at position t (0..1) inside the possible range of each value.
+export function patchGain(game, type, day, viaBeta, t) {
+  const g = B.updates[type].gain;
+  const kept = viaBeta ? B.beta.hypeKept : 1; // a beta costs launch buzz: new players and review boost
+  const hype = hypeCharge(game, day) * kept;
+  return {
+    quality: Math.min(lerp(g.quality, t.quality) * headroom(game.quality), 100 - game.quality),
+    reviews: Math.min(lerp(g.reviews, t.reviews) * headroom(game.reviews) * kept, 100 - game.reviews),
+    players: lerp(g.players, t.players) * hype * (1 - marketShare(game)),
+  };
+}
+export function patchDamage(type, regression, t) {
+  const d = B.updates[type].damage;
+  const s = REGRESSIONS[type][regression];
+  return {
+    quality: lerp(d.quality, t.quality) * s,
+    reviews: lerp(d.reviews, t.reviews) * s,
+    players: Math.min(lerp(d.players, t.players) * s, 90),
+  };
+}
+const ZERO = { quality: 0, reviews: 0, players: 0 };
+const ONE = { quality: 1, reviews: 1, players: 1 };
+
+// Everything the player may know before committing. Built only from public numbers, never from rolls.
+export function patchForecast(game, type, day, viaBeta = false) {
+  const draft = game.drafts[type];
+  const range = (fn) => {
+    const lo = fn(ZERO);
+    const hi = fn(ONE);
+    return { quality: [lo.quality, hi.quality], reviews: [lo.reviews, hi.reviews], players: [lo.players, hi.players] };
+  };
+  return {
+    type,
+    viaBeta,
+    risk: draft.risk,
+    regression: draft.regression,
+    points: B.updates[type].points + (viaBeta ? B.beta.points : 0),
+    days: viaBeta ? B.beta.days : 0,
+    hype: hypeCharge(game, day),
+    gain: range((t) => patchGain(game, type, day, viaBeta, t)),
+    damage: range((t) => patchDamage(type, draft.regression, t)),
+  };
+}
+// Chance of a bug after a beta reported nothing.
+export const residualRisk = (risk) => (risk * (1 - B.beta.detection)) / (1 - risk * B.beta.detection);
