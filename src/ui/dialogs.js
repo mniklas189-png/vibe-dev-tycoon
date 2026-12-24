@@ -2,7 +2,7 @@
 import { BALANCE as B, TROPHIES } from '../config/balance.js';
 import { ASSISTANTS } from '../config/assistants.js';
 import * as F from '../core/formulas.js';
-import { budget, betaForecast, bidBlock } from '../core/engine.js';
+import { budget, betaForecast, bidBlock, sequelBlock, sellsRights, seriesOf } from '../core/engine.js';
 import { t, fmt, esc } from './text.js';
 import { cover } from './art.js';
 
@@ -15,7 +15,7 @@ const findGame = (state, id) => state.games.find((g) => g.id === id);
 const pitch = (name) => Object.values(t.ideas).flat().find(([n]) => n === name)?.[1] ?? '';
 
 // Dialogs that must be answered: Escape does not close them.
-export const MANDATORY = new Set(['over', 'damaged', 'otherTab']);
+export const MANDATORY = new Set(['over', 'damaged', 'otherTab', 'result']);
 
 // The guided tour: each step may point at one part of the desk.
 export const TOUR = [
@@ -53,13 +53,17 @@ const views = {
     const range = d.points > 0 ? fmt.range(F.qualityRange(d.points)) : '–';
     const days = Math.ceil(d.points / F.buildRate(state.tier, d.assistant));
     const factor = (v) => `×${fmt.factor(v)}`;
-    return `<form class="sheet pad-sheet" data-form="new-project">${title(N.title)}
-      <label class="field"><span>${N.name}</span><span class="with-button"><input name="name" type="text" maxlength="28" autocomplete="off" value="${esc(d.name)}">${btn('suggest', N.suggest)}</span></label>
+    const old = d.sequelOf ? findGame(state, d.sequelOf) : null;
+    if (d.sequelOf && (!old || sequelBlock(state, old))) return null;
+    const { rival } = state;
+    const rivalTag = (id) => (rival?.genre === id ? `<b class="hot">${rival.out ? t.rival.tagOut(B.rival.launchCut) : t.rival.tag(rival.launchDay - state.day)}</b>` : '');
+    return `<form class="sheet pad-sheet" data-form="new-project">${title(old ? t.sequel.title(esc(old.name)) : N.title)}${old ? sequelFacts(state, old) : ''}
+      <label class="field"><span>${N.name}</span><span class="with-button"><input name="name" type="text" maxlength="28" autocomplete="off" value="${esc(d.name)}">${old ? '' : btn('suggest', N.suggest)}</span></label>
       <p class="pitch" aria-live="polite">${pitch(d.name)}</p>
       ${d.error ? `<p class="error" role="alert">${N.nameMissing}</p>` : ''}
-      <fieldset><legend>${N.genre}</legend><div class="choices">${Object.entries(B.genres).map(([id, g]) => `
-        <label class="choice"><input type="radio" name="genre" value="${id}"${d.genre === id ? ' checked' : ''}><span><strong>${t.genres[id].name}</strong>${t.genres[id].blurb}${state.fashion?.genre === id ? `<b class="hot">${t.fashion.tag(B.fashion.bonus)}</b>` : ''}
-          <small>${N.facts.audience} ${factor(g.audience)}, ${N.facts.income} ${factor(g.income)}, ${N.facts.decline} ${factor(g.decline)}</small></span></label>`).join('')}</div></fieldset>
+      ${old ? '' : `<fieldset><legend>${N.genre}</legend><div class="choices">${Object.entries(B.genres).map(([id, g]) => `
+        <label class="choice"><input type="radio" name="genre" value="${id}"${d.genre === id ? ' checked' : ''}><span><strong>${t.genres[id].name}</strong>${t.genres[id].blurb}${state.fashion?.genre === id ? `<b class="hot">${t.fashion.tag(B.fashion.bonus)}</b>` : ''}${rivalTag(id)}
+          <small>${N.facts.audience} ${factor(g.audience)}, ${N.facts.income} ${factor(g.income)}, ${N.facts.decline} ${factor(g.decline)}</small></span></label>`).join('')}</div></fieldset>`}
       <fieldset><legend>${N.assistant}</legend><div class="choices">${Object.values(ASSISTANTS).map((a) => `
         <label class="choice"><input type="radio" name="assistant" value="${a.id}"${d.assistant === a.id ? ' checked' : ''}><span><strong>${esc(a.name)}</strong>${t.assistant(a)}</span></label>`).join('')}</div></fieldset>
       ${max > 0 ? `<label class="field"><span>${N.points}: <b class="mono">${d.points}</b></span><input name="points" type="range" min="0" max="${max}" value="${d.points}"><small>${N.pointsLeft(max - d.points)}</small></label>` : `<p>${N.noPoints}</p>`}
@@ -202,7 +206,7 @@ const views = {
     if (!g) return null;
     const S = t.sell;
     if (d.confirm) {
-      return `<div class="sheet letter">${title(S.confirmTitle)}<p>${S.confirmText(esc(g.name), o.amount)}</p>${g.beta ? `<p>${S.betaNote}</p>` : ''}
+      return `<div class="sheet letter">${title(S.confirmTitle)}<p>${S.confirmText(esc(g.name), o.amount)}</p>${rightsNote(state, g)}${g.beta ? `<p>${S.betaNote}</p>` : ''}
         <div class="actions">${btn('sell', S.confirm(o.amount), { id: o.id })}${btn('offer-back', S.back)}</div></div>`;
     }
     const p = F.projection(g);
@@ -213,6 +217,7 @@ const views = {
       <section class="ledger"><h3>${S.actual}</h3><dl class="days">${g.history.slice(-3).map((h) => row(t.log.day(h.day), fmt.signedMoney(h.net))).join('')}</dl></section>
       <section class="ledger"><h3>${S.trend}</h3><p class="big">${fmt.signed(trend)}\u00a0%</p><p>${t.games.direction(trend)}</p></section>
       <section class="ledger estimate"><h3>${S.projection}</h3><p class="big">${fmt.money(Math.round(p.low))} bis ${fmt.money(Math.round(p.high))}</p><p>${S.projectionText(p.lowDays, p.highDays)}</p></section>
+      ${rightsNote(state, g)}
       <section class="ledger"><h3>${t.haggle.title}</h3>${o.haggled ? `<p><strong>${t.haggle[o.haggled]}</strong></p>` : `<p>${t.haggle.sell}</p><div class="bids">${Object.entries(B.haggle.sell).map(([p, odds]) => `
         <div>${btn('haggle', t.haggle.more(p, o.amount * (1 + p / 100)), { id: p, cls: 'wide' })}<p>${t.haggle.odds(odds.works, odds.leaves)}</p></div>`).join('')}</div>`}</section>
       <div class="options"><div>${btn('offer-confirm', S.accept, { id: o.id, cls: 'wide' })}</div><div>${btn('reject', S.reject, { id: o.id, cls: 'wide' })}</div></div>
@@ -274,6 +279,29 @@ const views = {
       <div class="actions">${btn('restart', O.restart, { cls: 'primary' })}</div></div>`;
   },
 
+  challenge(state, { today, records, running }) {
+    const C = t.challenge;
+    const X = B.challenge;
+    return `<div class="sheet">${title(`${C.title}, ${C.date(today)}`)}<p>${C.intro({ ...X, minutes: Math.round((X.days * B.time.secondsPerDay) / 60) })}</p>
+      <p>${C.same}</p><p class="aside">${C.safe} ${C.clock}</p>
+      ${records.attempts ? `<dl class="rows">${row(C.attempts, records.attempts)}${row(C.firstLabel, records.first === null ? (running !== null && records.attempts === 1 ? C.running : C.unfinished) : fmt.money(records.first))}${records.best === null ? '' : row(C.bestLabel, fmt.money(records.best))}</dl>` : ''}
+      ${running !== null ? `<p class="aside">${C.abandon}</p>` : ''}
+      <div class="actions">${running !== null ? btn('challenge-resume', C.resume(running, X.days), { cls: 'primary' }) : ''}
+        ${btn('challenge-start', records.attempts ? C.again(records.attempts + 1) : C.start, { cls: running === null ? 'primary' : '' })}${btn('close', t.system.cancel, { cls: 'quiet' })}</div></div>`;
+  },
+
+  result(state, { text, note }) {
+    const C = t.challenge;
+    const { score, attempt, date } = state.challenge;
+    const s = state.stats;
+    const [good, great] = B.challenge.marks;
+    return `<div class="sheet receipt-sheet">${title(state.bankrupt ? C.broke : C.done(score))}<p>${state.bankrupt ? t.over.text : C.doneText[score >= great ? 2 : score >= good ? 1 : 0]}</p>
+      <dl class="pairs">${row(C.title, C.date(date))}${row(C.attempt, attempt)}${row(t.over.released, s.released)}${row(t.over.sold, s.sold)}${row(t.over.saleCash, fmt.money(s.saleCash))}${s.best ? row(t.over.best, `${esc(s.best.name)}, ${fmt.money(s.best.earned)}`) : ''}</dl>
+      <label class="field"><span>${C.share}</span><textarea id="share" rows="5" readonly>${esc(text)}</textarea></label>
+      <p role="status">${note ?? ''}</p>
+      <div class="actions">${btn('copy', C.copy, { cls: 'primary' })}${btn('open-challenge', C.again(attempt + 1))}${btn('studio', t.nav.studio, { cls: 'quiet' })}</div></div>`;
+  },
+
   retire(state, d) {
     const g = findGame(state, d.gameId);
     if (!g) return null;
@@ -288,6 +316,20 @@ const views = {
   damaged: () => `<div class="sheet">${title(t.system.damagedTitle)}<p>${t.system.damagedText}</p><div class="actions">${btn('restart', t.system.damagedOk, { cls: 'primary' })}</div></div>`,
   otherTab: () => `<div class="sheet">${title(t.system.otherTabTitle)}<p>${t.system.otherTabText}</p><div class="actions">${btn('reload', t.system.otherTabOk, { cls: 'primary' })}</div></div>`,
 };
+
+// Only shown where it matters: the name goes with the game.
+function rightsNote(state, g) {
+  if (!sellsRights(state, g)) return '';
+  const planned = state.projects.find((p) => p.sequel?.series === seriesOf(g));
+  return `<p class="notice">${t.sequel.sale}${planned ? ` ${t.sequel.saleProject(esc(planned.name))}` : ''}</p>`;
+}
+
+function sequelFacts(state, old) {
+  const S = t.sequel;
+  const { fans, expected } = F.sequelTerms(old, state.day);
+  return `<p>${S.intro}</p><section class="ledger estimate"><dl class="rows">${row(S.fans, S.fansValue(fans))}${row(S.moves, S.movesValue(B.sequel.moves, old.players * B.sequel.moves))}${row(S.expected, S.expectedValue(expected, F.pointsFor(expected)))}</dl>
+    <p>${S.fansNote(B.sequel.maxDays)}</p><p>${S.missed(B.sequel.missedMax)} ${S.rights}</p></section>`;
+}
 
 const confirm = (head, text, action) =>
   `<div class="sheet">${title(head)}<p>${text}</p><div class="actions">${action}${btn('close', t.system.cancel)}</div></div>`;

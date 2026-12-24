@@ -5,14 +5,20 @@ import { SAVE_KEY, serialize, parseSave } from '../core/save.js';
 import { t } from './text.js';
 import { morph } from './morph.js';
 import { sound, setSound, unlock, play, playEvents } from './sound.js';
+import { today, recordsOf, countAttempt, fileResult } from './records.js';
 import { header, work, side, eventText } from './desk.js';
 import { dialogHtml, MANDATORY, TOUR } from './dialogs.js';
 
 const $ = (id) => document.getElementById(id);
 const dialog = $('dialog');
+// Two saves: the studio, and the running attempt at the daily challenge.
+const SAVES = { studio: SAVE_KEY, challenge: `${SAVE_KEY}-challenge` };
+const SLOT_KEY = `${SAVE_KEY}-slot`; // which of them was open last
 const TOUR_KEY = `${SAVE_KEY}-tutorial`; // outside the save, so a new studio does not repeat the tour
 
 let state;
+let slot = 'studio';
+let parked = null; // the studio while a challenge is open: { state, at }, also works without storage
 let open = null; // the open dialog: { kind, ... }
 let canSave = true;
 let last = Date.now(); // real time up to which the game has been simulated
@@ -25,7 +31,7 @@ let heard = false; // whether the last drawing made a sound of its own
 function save() {
   if (!canSave) return;
   try {
-    localStorage.setItem(SAVE_KEY, serialize(state, last));
+    localStorage.setItem(SAVES[slot], serialize(state, last));
   } catch {
     canSave = false;
     toast(t.system.noStorage, 'bad');
@@ -37,12 +43,32 @@ function newGame() {
   seenLog = 0;
 }
 
-function boot() {
-  let raw = null;
+function read(key) {
   try {
-    raw = localStorage.getItem(SAVE_KEY);
-  } catch { /* storage blocked: save() will say so */ }
-  const loaded = parseSave(raw);
+    return localStorage.getItem(key);
+  } catch {
+    return null; // storage blocked: save() will say so
+  }
+}
+function setSlot(next) {
+  slot = next;
+  try {
+    localStorage.setItem(SLOT_KEY, next);
+  } catch { /* storage blocked */ }
+}
+
+function boot() {
+  const attempt = read(SLOT_KEY) === 'challenge' ? storedChallenge() : null;
+  if (attempt) openChallenge(attempt);
+  else loadStudio();
+  save();
+  render();
+  setInterval(step, 100);
+}
+
+function loadStudio() {
+  const loaded = parseSave(read(SAVE_KEY));
+  setSlot('studio');
   newGame();
   if (loaded.status === 'damaged') {
     canSave = false; // keep the damaged save untouched until the player decides
@@ -54,10 +80,52 @@ function boot() {
   }
   if (!open && untouched() && !tourSeen()) show({ kind: 'tour', step: 0 }, false);
   last = Date.now();
-  save();
-  render();
-  setInterval(step, 100);
 }
+
+// ---------- daily challenge ----------
+
+function storedChallenge() {
+  const loaded = parseSave(read(SAVES.challenge));
+  return loaded.status === 'ok' && loaded.state.challenge ? loaded.state : null;
+}
+// The attempt at today's challenge that can still be continued.
+function resumable() {
+  const s = storedChallenge();
+  return s && s.challenge.score === null && s.challenge.date === today() ? s : null;
+}
+
+function openChallenge(next) {
+  if (slot === 'studio' && state) {
+    save();
+    parked = { state, at: last };
+  }
+  setSlot('challenge');
+  state = next;
+  seenLog = state.log[0]?.id ?? 0;
+  last = Date.now();
+  open = null;
+  scrollTo(0, 0);
+}
+
+function backToStudio() {
+  save();
+  open = null;
+  if (!parked) loadStudio();
+  else {
+    setSlot('studio');
+    ({ state } = parked);
+    seenLog = state.log[0]?.id ?? 0;
+    if (!state.paused && !untouched()) away((Date.now() - parked.at) / 1000);
+    parked = null;
+    last = Date.now();
+  }
+  scrollTo(0, 0);
+}
+
+const resultText = () => t.challenge.text({
+  ...state.challenge, ...state.stats, date: t.challenge.date(state.challenge.date), day: state.day, bankrupt: state.bankrupt,
+  url: location.origin + location.pathname,
+});
 
 // ---------- tutorial ----------
 
@@ -109,6 +177,7 @@ function step() {
   last = now;
   if (!running() || seconds <= 0) return clockFace();
   if (seconds > 5) {
+    if (state.challenge) return clockFace(); // an attempt waits for its player
     away(seconds);
     save();
     render();
@@ -147,13 +216,16 @@ function clockFace() {
 // ---------- rendering ----------
 
 function render() {
-  if (!open) {
+  if (state.challenge && state.challenge.score !== null) {
+    fileResult(state.challenge);
+    if (!open || !['result', 'challenge', 'otherTab'].includes(open.kind)) show({ kind: 'result', text: resultText() }, false);
+  } else if (!open) {
     if (state.bankrupt) show({ kind: 'over' }, false);
     else if (state.unseenReport !== null) show({ kind: 'report', gameId: state.unseenReport }, false);
   }
   morph($('top'), header(state));
   morph($('work'), work(state));
-  morph($('side'), side(state));
+  morph($('side'), side(state, state.challenge ? null : recordsOf(today())));
   renderDialog();
   clockFace();
   announce();
@@ -228,6 +300,13 @@ function newIdea() {
   dialog.querySelector('input[name=name]').value = open.name;
 }
 
+// "Turbo-Oma" -> "Turbo-Oma 2" -> "Turbo-Oma 3"
+function sequelName(game) {
+  const part = (game.part ?? 1) + 1;
+  const root = game.part ? game.name.replace(/ \d+$/, '') : game.name;
+  return `${root.slice(0, 27 - String(part).length)} ${part}`;
+}
+
 const actions = {
   pause() { state.paused = !state.paused; },
   speed(id) { state.speed = id; state.paused = false; },
@@ -250,6 +329,10 @@ const actions = {
 
   'new-project': () => show({ kind: 'newProject', name: suggestName('roguelike'), genre: 'roguelike', assistant: 'careful', points: Math.floor(state.points) }),
   suggest: newIdea,
+  'plan-sequel'(id) {
+    const g = state.games.find((x) => x.id === id);
+    if (g) show({ kind: 'newProject', sequelOf: id, name: sequelName(g), genre: g.genre, assistant: g.assistant, points: Math.floor(state.points) });
+  },
   invest: (id, el) => E.investPoints(state, id, Number(el.dataset.n)),
   release(id) {
     const p = state.projects.find((x) => x.id === id);
@@ -289,6 +372,35 @@ const actions = {
     if (r.outcome === 'gone') gone(t.haggle.goneSeller);
     else if (r.outcome !== 'stays') finish(r);
   },
+  'go-market': () => document.querySelector('.market').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }),
+
+  'open-challenge'() {
+    const date = today();
+    const attempt = state.challenge ? null : resumable();
+    show({ kind: 'challenge', today: date, records: recordsOf(date), running: attempt ? attempt.day : null });
+  },
+  'challenge-start'() {
+    const date = today();
+    openChallenge(E.createChallenge(date, countAttempt(date)));
+  },
+  'challenge-resume'() {
+    const attempt = resumable();
+    if (attempt) openChallenge(attempt);
+    else close();
+  },
+  studio: backToStudio,
+  async copy() {
+    const shown = open;
+    try {
+      await navigator.clipboard.writeText(shown.text);
+      shown.note = t.challenge.copied;
+    } catch {
+      $('share')?.select();
+      shown.note = t.challenge.copyFailed;
+    }
+    if (open === shown) renderDialog();
+  },
+
   sell: (id) => finish(E.acceptOffer(state, id)),
   reject: (id) => finish(E.rejectOffer(state, id)),
 
@@ -376,7 +488,7 @@ window.addEventListener('pagehide', save);
 window.addEventListener('resize', () => placeTour(true));
 window.addEventListener('scroll', () => placeTour(), { passive: true });
 window.addEventListener('storage', (event) => {
-  if (event.key !== SAVE_KEY || event.newValue === null) return;
+  if (!Object.values(SAVES).includes(event.key) || event.newValue === null) return;
   canSave = false; // another tab took over
   show({ kind: 'otherTab' });
 });
@@ -389,6 +501,7 @@ if (new URLSearchParams(location.search).has('dev') && ['localhost', '127.0.0.1'
     get state() { return state; },
     engine: E,
     days(n = 1) { for (let i = 0; i < n; i++) E.tickDay(state); save(); render(); },
+    challenge(date) { openChallenge(E.createChallenge(date)); save(); render(); },
     seed(n) { state = E.createState(n); seenLog = 0; open = null; save(); render(); },
     edit(fn) { fn(state, E); save(); render(); },
   };

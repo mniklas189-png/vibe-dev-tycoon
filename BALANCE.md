@@ -49,37 +49,47 @@ The numbers are in `balance.js`. What the simulation changed:
 - All of it together made money too easy, so Pro and Studio cost more per day and the fashion bonus is 30% instead of 40%.
 - Haggling: one try per deal, decided by one roll made when the offer appears.
 
+## Third version: sequels, rival releases, daily challenge
+
+- Sequels first gave a flat bonus and changed nothing (median $25,304 with, $25,243 without). Fans now grow with every day on the market, up to day 40, so keeping a game is worth something.
+- Selling one part ends the whole series. Otherwise one could sell every part right after planning the next.
+- Rival releases started at -30% launch players and 6 to 13% loss. Reacting to them made no difference, so they became -40% and 12 to 22%, and only the last 2 days before protect a game.
+- Fashion now comes from separate dice, so the same seed gives different runs than before.
+- Challenge: 30 days, $300, tier Plus. 120 dates per bot, medians: sensible bot $2,085, always sells $1,611, freelance only $624, random $81.
+
 ## Result, 300 runs each
 
 | Strategy | Median cash | Reaches $20,000 | Best of three | Bankrupt |
 |---|---|---|---|---|
-| Cautious | $24,978 | 94% | 91% | 0% |
-| Risky (ships directly up to 45% risk) | $17,935 | 31% | 9% | 0% |
-| Random | $552 | 0% | 0% | 25.7%, 1.7% before day 40 |
+| Cautious | $26,062 | 95% | 91% | 0% |
+| Risky (ships directly up to 45% risk) | $19,199 | 41% | 9% | 0% |
+| Random | $402 | 0% | 0% | 31%, 5.3% before day 40 |
 
 One habit changed at a time, everything else equal:
 
 | Habit | Median cash |
 |---|---|
-| Beta above 20% risk, sells when the price is right, asks 10% more | $25,546 |
-| Hotfixes instead of content updates | $25,219 |
-| Always beta | $25,211 |
-| Never beta | $14,527 |
-| Never sells | $19,747 |
-| Always sells | $24,753 |
-| Never haggles / asks 20% / asks 35% | $23,662 / $26,047 / $24,500 |
-| Never buys on the market place | $25,694 |
-| Promises nothing / small / medium / big | $22,352 / $24,160 / $25,572 / $25,513 |
-| Player groups: core / casual / compromise / ignore | $25,573 / $25,478 / $25,352 / $24,846 |
-| No updates at all | $8,441 |
-| Free tier only | $15,243 |
+| Beta above 20% risk, sells when the price is right, asks 10% more, sequels after 20 days | $26,214 |
+| Hotfixes instead of content updates | $26,583 |
+| Always beta | $25,170 |
+| Never beta | $15,285 |
+| Never sells | $20,100 |
+| Always sells | $25,956 |
+| No sequels / at once / after 20 days / after 30 days | $24,476 / $25,756 / $26,214 / $26,531 |
+| Ignores rival releases | $25,556 |
+| Never haggles / asks 20% / asks 35% | $24,272 / $26,165 / $25,254 |
+| Never buys on the market place | $25,999 |
+| Promises nothing / small / medium / big | $23,568 / $25,232 / $26,792 / $26,923 |
+| Player groups: core / casual / compromise / ignore | $26,430 / $26,586 / $26,382 / $25,738 |
+| No updates at all | $1,907 |
+| Free tier only | $14,915 |
 | Freelance only | $2,924 |
 
 Two definitions moved after results were in:
 
 - The target was $5,000 at first. Every sensible bot reached it, so it became $20,000.
-- The first risky bot shipped everything directly and never came first. It lives on as the `reckless` probe ($3,309).
+- The first risky bot shipped everything directly and never came first. It lives on as the `reckless` probe ($4,463).
 
-Known soft spots: bots that manage their money never go bankrupt, small hotfixes are as good as content updates, always selling and always running a beta are only a little worse than judging each case, risky play comes first less often than in the first version (9% instead of 22%), and buying on the market place neither helps nor hurts the bots.
+Known soft spots: always selling is still only 1% behind judging each case (always running a beta 4%), the offer formula from the brief is generous. Bots that manage their money never go bankrupt, small hotfixes are as good as content updates, risky play comes first in 9% of the runs, and buying on the market place neither helps nor hurts the bots.
 
 Reference cases: cooling, offer $54 and holding $53. Growing, offer $216 and holding $469 (brief: $490; the audience limit takes the difference).

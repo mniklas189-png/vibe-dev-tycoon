@@ -26,7 +26,36 @@ export function finishChance(size, spent) {
   return spent + 1 < min ? 0 : 1 / (max - spent);
 }
 export const launchBonus = (state, project) =>
-  (project.promise?.ready ? project.promise.wish : 0) + (state.fashion?.genre === project.genre ? B.fashion.bonus : 0);
+  (project.promise?.ready ? project.promise.wish : 0) + (state.fashion?.genre === project.genre ? B.fashion.bonus : 0)
+  + (project.sequel?.fans ?? 0) - (crowded(state, project.genre) ? B.rival.launchCut : 0);
+
+// ---------- sequels ----------
+
+// What a successor of this game would bring and what its fans would expect.
+export function sequelTerms(game, day) {
+  const S = B.sequel;
+  const part = (game.part ?? 1) + 1;
+  const fans = (S.perReview * Math.max(0, game.reviews - S.minReviews) + S.perDay * Math.min(day - game.releasedDay, S.maxDays)) * S.partFactor ** (part - 2);
+  return { part, fans: Math.round(fans), expected: Math.round(Math.min(game.quality, S.maxExpected)) };
+}
+// Points that reach a quality on average.
+export const pointsFor = (quality) => Math.ceil(-B.build.qualityScale * Math.log(1 - quality / 100));
+// Review points for a sequel that is worse or better than expected.
+export function sequelReviews(quality, expected) {
+  const S = B.sequel;
+  const diff = quality - expected;
+  return diff < 0 ? Math.max(diff * S.missed, -S.missedMax) : Math.min(diff * S.beaten, S.beatenMax);
+}
+
+// ---------- rival releases ----------
+
+export const crowded = (state, genre) => !!state.rival?.out && state.rival.genre === genre;
+// Something new holds the players: a release or a working update in the last days before the rival's.
+export function holdsPlayers(game, day) {
+  if (game.broken) return false;
+  const since = game.boughtFor === undefined ? Math.max(game.releasedDay, game.lastReleaseDay) : game.lastReleaseDay;
+  return day - since <= B.rival.freshDays;
+}
 
 export const buildRate = (tier, assistant) => B.tiers[tier].buildRate * ASSISTANTS[assistant].buildSpeed;
 

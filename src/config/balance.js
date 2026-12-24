@@ -135,6 +135,32 @@ export const BALANCE = {
   // Genre in fashion [+]: more launch players while it lasts.
   fashion: { bonus: 30, firstDay: 7, days: 9, pauseDays: [4, 10] },
 
+  // Sequels [+]: fans buy at once, but compare. Selling a game sells the right to its sequel.
+  sequel: {
+    minDays: 6, minReviews: 55, // when a live game may get a successor
+    perReview: 1, perDay: 2, maxDays: 40, // launch players in percent: reviews above minReviews and days on the market
+    partFactor: 0.7, // every further part excites a little less
+    moves: 0.3, // share of the players of the old game that move over on release day
+    maxExpected: 88, // fans expect the quality of the old game, up to this value
+    missed: 0.8, missedMax: 20, beaten: 0.5, beatenMax: 8, // review points per quality point below / above
+  },
+
+  // Releases of rival studios [+]: announced in advance, may flop.
+  rival: {
+    firstDay: 12, leadDays: [4, 6], pauseDays: [7, 12], crowdedDays: 6,
+    flop: 0.3, // chance that nobody cares
+    launchCut: 40, // percent fewer launch players for new games of the genre while it is crowded
+    loss: [12, 22], // percent of players that live games of the genre lose at once
+    freshDays: 2, // unless they were released or updated this recently
+  },
+
+  // Daily challenge [+]: everyone gets the same seed, fashion and rival calendar.
+  challenge: {
+    days: 30, cash: 300, tier: 'plus',
+    firstOfferDay: 8, firstDilemmaDay: 6, firstFashionDay: 3, firstRivalDay: 4,
+    marks: [1200, 2100], // good and great results, the sensible bot reaches the second one half of the time
+  },
+
   debt: { graceDays: 3 },
   offline: { maxDays: 20 },
   goals: [250, 1000, 5000, 20000, 100000],
@@ -149,6 +175,6 @@ export const REGRESSIONS = {
 // What the two groups argue about. The texts live in i18n.
 export const TOPICS = ['movement', 'difficulty', 'weapon', 'skip', 'grind', 'interface', 'timer'];
 export const TROPHIES = ['firstRelease', 'allGenres', 'fullHouse', 'bigCrowd', 'firstSale', 'bigSale', 'gambler', 'missedBug',
-  'rollback', 'keptBig', 'cutPromise', 'peacemaker', 'comeback', 'haggler', 'firstBuy', 'flip', 'fortune'];
+  'rollback', 'keptBig', 'cutPromise', 'peacemaker', 'comeback', 'haggler', 'firstBuy', 'flip', 'sequel', 'betterSequel', 'scoop', 'fortune'];
 export const TROPHY_LIMITS = { crowd: 500, sale: 1000, gamblerRisk: 0.45, fortune: 100000, haggle: 20 };
 export const BUYERS = ['kaufrausch', 'onkel', 'pixelgrab', 'hedge', 'rentner'];

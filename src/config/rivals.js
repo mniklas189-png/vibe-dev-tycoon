@@ -6,3 +6,11 @@ export const RIVAL_GAMES = ['Gurkenkönig', 'Parkplatz-Simulator', 'Mops im Welt
   'Brot & Spiele', 'Der letzte Drucker', 'Ente gut', 'Warteschlange', 'Laubbläser Legends', 'Käsekrieg', 'Nebelbank', 'Pfandflaschen-Tycoon',
   'Sieben Zwerge, ein Bad', 'Rasenmäher-Rallye', 'Toastbrot 2', 'Geisterbus', 'Omelett der Macht', 'Zahnarzt-Roguelike', 'Bingo im Bunker',
   'Schnecken-Express', 'Fensterputzer', 'Klappstuhl'];
+
+// Games the studios announce as big releases, by genre.
+export const RIVAL_LAUNCHES = {
+  puzzle: ['Block für Block', 'Kachelzwang', 'Schieberätsel Royal', 'Rohrpost', 'Quadratmeter', 'Knoten im Kopf'],
+  roguelike: ['Kellerkind', 'Tausend Tode', 'Verlies nach Feierabend', 'Asche zu Asche', 'Der 43. Versuch', 'Permatod Deluxe'],
+  party: ['Sofaschlacht', 'Wer zahlt, spült', 'Reise nach Jerusalem Online', 'Konfettikanone', 'Alle gegen Uwe', 'Polterabend'],
+  simulation: ['Finanzamt-Simulator', 'Baggersee-Manager', 'Stellwerk', 'Hausmeister Pro', 'Kreisverkehr-Planer', 'Imkerei'],
+};

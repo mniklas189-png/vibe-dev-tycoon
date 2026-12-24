@@ -9,11 +9,11 @@ const url = (name) => new URL(`../../assets/audio/${name}.mp3`, import.meta.url)
 const EVENTS = [
   ['cash', ['sold', 'bought']],
   ['tear', ['bankrupt', 'patchBroken', 'promiseCut', 'offerWithdrawn', 'bidGone']],
-  ['bell', ['offer', 'debt']],
+  ['bell', ['offer', 'debt', 'rivalOut']],
   ['coin', ['haggled']],
   ['stamp', ['released', 'patchGood', 'promiseKept']],
-  ['ding', ['trophy', 'goal', 'projectReady', 'promiseReady', 'betaClear', 'debtCleared']],
-  ['paper', ['betaFound', 'dilemma', 'fashion', 'offerExpired', 'bidRefused', 'dilemmaDone', 'offerRejected', 'rolledBack']],
+  ['ding', ['trophy', 'goal', 'rivalFlop', 'challengeDone', 'projectReady', 'promiseReady', 'betaClear', 'debtCleared']],
+  ['paper', ['betaFound', 'dilemma', 'fashion', 'rival', 'sequelLost', 'offerExpired', 'bidRefused', 'dilemmaDone', 'offerRejected', 'rolledBack']],
   ['write', ['promised', 'tierChanged']],
 ];
 const NAMES = [...EVENTS.map(([name]) => name), 'click', 'till'];

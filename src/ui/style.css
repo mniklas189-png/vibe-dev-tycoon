@@ -121,12 +121,25 @@ small { font-size: 14px; }
 .envelope .price { font-size: 24px; font-weight: 600; text-align: right; }
 .envelope .price span { display: block; font: 400 15px var(--sans); }
 
+/* ways to the market place and the challenge */
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.tabs .btn { background: none; border-color: var(--on-mat); color: var(--on-mat); }
+.tabs .btn:hover:not(:disabled) { background: #1d5a4f; }
+.tabs :focus-visible { outline-color: var(--marker); }
+.market { scroll-margin-top: 130px; }
+.banner { padding: 10px 16px; border: 2px dashed var(--marker); color: var(--on-mat); }
+.ticket { padding: 16px; border-left: 10px dotted var(--mat); background: var(--marker); box-shadow: var(--shadow); }
+.ticket p { margin-top: 6px; }
+textarea { width: 100%; padding: 8px 10px; border: 2px solid var(--ink); border-radius: 3px; background: #fff; color: var(--ink); font: 400 15px/1.4 var(--mono); resize: vertical; field-sizing: content; }
+
 /* news: a torn flyer from the players, a newspaper clipping */
 .news { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; align-items: start; }
 .flyer, .clipping { padding: 14px 18px; background: var(--paper); box-shadow: var(--shadow); }
 .flyer { display: grid; gap: 8px; justify-items: start; border-top: 10px solid var(--blue); }
 .clipping { background: #e9e6dc; }
 .clipping h3 { font-size: 23px; }
+.clipping p + p { margin-top: 6px; }
+.rival { border-top: 10px solid var(--red); }
 .paper { padding-bottom: 3px; margin-bottom: 8px; border-bottom: 3px double var(--ink); font-weight: 600; }
 .promise { display: grid; gap: 4px; justify-items: start; margin-top: 10px; padding: 10px 12px; border: 2px dashed var(--ink); background: var(--paper); }
 .corkboard { padding: 16px; background: #c79a63; box-shadow: var(--shadow); }

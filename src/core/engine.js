@@ -1,12 +1,12 @@
 // Game rules as plain functions on a plain state object. No DOM, no clock, no Math.random.
 // Actions return { ok: true, ... } or { ok: false, error }, and never throw on bad input.
 import { BALANCE as B, REGRESSIONS, BUYERS, TOPICS, TROPHY_LIMITS as LIMIT } from '../config/balance.js';
-import { RIVALS, RIVAL_GAMES } from '../config/rivals.js';
+import { RIVALS, RIVAL_GAMES, RIVAL_LAUNCHES } from '../config/rivals.js';
 import { ASSISTANTS } from '../config/assistants.js';
 import { nextRandom, between, pick } from './rng.js';
 import * as F from './formulas.js';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 const fail = (error) => ({ ok: false, error });
 const LOG_LIMIT = 40;
 
@@ -39,6 +39,7 @@ export function createState(seed) {
     goalIndex: 0,
     unseenReport: null,
     ...newsFields(0),
+    ...worldFields(seed, 0),
     lastDay: null,
     stats: { released: 0, sold: 0, saleCash: 0, earned: 0, freelance: 0, peakCash: B.start.cash, best: null, rollbacks: 0 },
   };
@@ -57,6 +58,33 @@ export function newsFields(day) {
     listings: [], // market place: { id, seller, game, markup, ask, roll, tried, expiresDay }
   };
 }
+// Fields added with save version 3. Fashion and rival releases have dice of their own, so they
+// do not depend on what the player does: everyone with the same seed gets the same calendar.
+export function worldFields(seed, day) {
+  return {
+    world: { rng: (seed ^ 0x9e3779b9) >>> 0 },
+    rival: null, // { studio, name, genre, launchDay, flop, hit, out, untilDay }
+    nextRivalDay: day + B.rival.firstDay,
+    challenge: null, // { date, attempt, score }
+  };
+}
+
+// The daily challenge: the date is the seed.
+export function createChallenge(date, attempt = 1) {
+  let hash = 0x811c9dc5; // FNV-1a
+  for (const c of `challenge ${date}`) hash = Math.imul(hash ^ c.charCodeAt(0), 0x01000193) >>> 0;
+  const C = B.challenge;
+  const state = createState(hash);
+  Object.assign(state, {
+    cash: C.cash, tier: C.tier, paidTiers: [C.tier], points: B.tiers[C.tier].maxPoints,
+    goalIndex: B.goals.filter((g) => g <= C.cash).length,
+    nextOfferDay: C.firstOfferDay, nextDilemmaDay: C.firstDilemmaDay, nextFashionDay: C.firstFashionDay, nextRivalDay: C.firstRivalDay,
+    challenge: { date, attempt, score: null },
+  });
+  state.stats.peakCash = C.cash;
+  return state;
+}
+
 export const rollPromises = (state) =>
   Object.fromEntries(Object.entries(B.promises).map(([size, { cost: [min, max] }]) => [size, min + Math.floor(nextRandom(state) * (max - min + 1))]));
 
@@ -141,8 +169,27 @@ export function changeTier(state, tier) {
 
 // ---------- building ----------
 
-export function createProject(state, { name, genre, assistant, points = 0 }) {
+// All parts of a series share the id of the first one.
+export const seriesOf = (game) => game.series ?? game.id;
+// Whether a sale would end a series: a successor is in the works, planned or still possible.
+export const sellsRights = (state, game) => !game.rightsSold && (!game.sequelMade || seriesParts(state, game).length > 0);
+const seriesParts = (state, game) => [...state.games.filter((g) => g !== game && seriesOf(g) === seriesOf(game)), ...state.projects.filter((p) => p.sequel?.series === seriesOf(game))];
+
+// Why a game cannot get a successor right now.
+export function sequelBlock(state, game) {
+  if (game.sequelMade) return 'made';
+  if (game.rightsSold) return 'sold';
+  if (state.day - game.releasedDay < B.sequel.minDays) return 'young';
+  if (game.reviews < B.sequel.minReviews) return 'reviews';
+  return null;
+}
+
+// With `sequelOf` the project becomes the next part of that live game and keeps its genre.
+export function createProject(state, { name, genre, assistant, points = 0, sequelOf = null }) {
   if (state.bankrupt) return fail('bankrupt');
+  const old = sequelOf === null ? null : findGame(state, sequelOf);
+  if (sequelOf !== null && (!old || sequelBlock(state, old))) return fail('missing');
+  if (old) genre = old.genre;
   if (!Object.hasOwn(B.genres, genre) || !Object.hasOwn(ASSISTANTS, assistant)) return fail('input');
   const clean = String(name ?? '').trim().slice(0, 28);
   if (!clean) return fail('name');
@@ -152,7 +199,9 @@ export function createProject(state, { name, genre, assistant, points = 0 }) {
     planned: 0, done: 0, createdDay: state.day,
     variation: between(state, -B.build.variation, B.build.variation),
     promise: null, promiseCosts: rollPromises(state), // rolled now, so looking twice changes nothing
+    sequel: old ? { gameId: old.id, of: old.name, series: seriesOf(old), ...F.sequelTerms(old, state.day) } : null,
   };
+  if (old) old.sequelMade = true;
   state.projects.push(project);
   if (points > 0) investPoints(state, project.id, points);
   return { ok: true, id: project.id };
@@ -202,6 +251,8 @@ export function discardProject(state, projectId) {
   const i = state.projects.findIndex((x) => x.id === projectId);
   if (i < 0) return fail('missing');
   if (state.projects[i].promise) breakPromise(state, state.projects[i]);
+  const old = findGame(state, state.projects[i].sequel?.gameId);
+  if (old) old.sequelMade = false;
   state.projects.splice(i, 1);
   return { ok: true };
 }
@@ -220,21 +271,29 @@ export function releaseProject(state, projectId) {
   const quality = F.clamp(F.baseQuality(p.done) + p.variation, 1, 100);
   const spread = B.live.reviewStartSpread;
   const cut = p.promise && !p.promise.ready ? B.promises[p.promise.size].cutReviews : 0;
+  const verdict = p.sequel ? F.sequelReviews(quality, p.sequel.expected) : 0;
+  const moved = moveFans(state, p);
   const game = {
     id: p.id, name: p.name, genre: p.genre, assistant: p.assistant,
     quality,
-    reviews: F.clamp(quality + between(state, -spread, spread) - cut, 0, 100),
-    players: Math.round(F.launchPlayers(quality, p.genre) * (1 + F.launchBonus(state, p) / 100)),
+    reviews: F.clamp(quality + between(state, -spread, spread) - cut + verdict, 0, 100),
+    players: Math.round(F.launchPlayers(quality, p.genre) * (1 + F.launchBonus(state, p) / 100)) + moved,
     daysSinceMajor: 0, majors: 0, mood: 0, build: 1,
     releasedDay: state.day,
     lastReleaseDay: state.day - B.updateRules.hypeRecoveryDays, // full hype for the first update
     history: [], earned: 0, drafts: {}, beta: null, broken: null, lastReport: null,
   };
+  if (p.sequel) Object.assign(game, { part: p.sequel.part, series: p.sequel.series });
   for (const type of Object.keys(B.updates)) game.drafts[type] = rollDraft(state, game, type);
   state.projects.splice(state.projects.indexOf(p), 1);
   state.games.push(game);
   state.stats.released++;
   log(state, 'released', { name: game.name, players: game.players, quality }, 'good');
+  if (p.sequel) {
+    log(state, 'sequelVerdict', { name: game.name, of: p.sequel.of, reviews: verdict, moved }, verdict < 0 ? 'bad' : 'good');
+    award(state, 'sequel');
+    award(state, 'betterSequel', quality >= p.sequel.expected);
+  }
   if (cut) breakPromise(state, p);
   else if (p.promise) {
     state.trust = F.clamp(state.trust + B.promises[p.promise.size].trustKept, 0, 100);
@@ -247,6 +306,15 @@ export function releaseProject(state, projectId) {
   award(state, 'allGenres', state.genresReleased.length === Object.keys(B.genres).length);
   award(state, 'fullHouse', state.games.length >= 5);
   return { ok: true, id: game.id };
+}
+
+// Part of the players of the old game moves on, if it is still running.
+function moveFans(state, project) {
+  const old = findGame(state, project.sequel?.gameId);
+  if (!old) return 0;
+  const moved = Math.round(old.players * B.sequel.moves);
+  old.players -= moved;
+  return moved;
 }
 
 export function retireGame(state, gameId) {
@@ -426,6 +494,7 @@ export function acceptOffer(state, offerId) {
   const game = findGame(state, offer.gameId);
   if (!game) return fail('missing');
   removeGame(state, game); // also removes the offer, so a second call finds nothing
+  if (!game.rightsSold) sellRights(state, game, offer.buyer);
   state.stats.sold++;
   state.stats.saleCash = F.cents(state.stats.saleCash + offer.amount);
   state.sold.push({
@@ -442,6 +511,16 @@ export function acceptOffer(state, offerId) {
   award(state, 'flip', game.boughtFor !== undefined && offer.amount > game.boughtFor);
   award(state, 'bigSale', offer.amount >= LIMIT.sale);
   return { ok: true, amount: offer.amount };
+}
+
+// The name of the series now belongs to the buyer. Other parts stay live but get no successor,
+// and a planned one goes on as a game of its own.
+function sellRights(state, game, buyer) {
+  for (const x of seriesParts(state, game)) {
+    if (x.sequel) x.sequel = null;
+    else x.rightsSold = true;
+    log(state, 'sequelLost', { name: x.name, of: game.name, buyer }, 'bad');
+  }
 }
 
 export function rejectOffer(state, offerId) {
@@ -627,13 +706,61 @@ function updateFashion(state) {
     log(state, 'fashionOver', { genre: state.fashion.genre });
     state.lastFashion = state.fashion.genre;
     state.fashion = null;
-    state.nextFashionDay = state.day + Math.round(between(state, ...A.pauseDays));
+    state.nextFashionDay = state.day + Math.round(between(state.world, ...A.pauseDays));
   }
   if (!state.fashion && state.day >= state.nextFashionDay) {
-    const genre = pick(state, Object.keys(B.genres).filter((g) => g !== state.lastFashion));
+    const genre = pick(state.world, Object.keys(B.genres).filter((g) => g !== state.lastFashion));
     state.fashion = { genre, untilDay: state.day + A.days };
     log(state, 'fashion', { genre, days: A.days, bonus: A.bonus }, 'good');
   }
+}
+
+// ---------- releases of rival studios ----------
+
+function updateRival(state) {
+  if (state.rival && !state.rival.out && state.day >= state.rival.launchDay) launchRival(state);
+  else if (state.rival?.out && state.day >= state.rival.untilDay) {
+    log(state, 'rivalOver', { genre: state.rival.genre });
+    endRival(state);
+  }
+  if (!state.rival && state.day >= state.nextRivalDay) announceRival(state);
+}
+
+// The whole story is rolled here, so waiting or reloading changes nothing.
+export function announceRival(state) {
+  const R = B.rival;
+  const { world } = state;
+  const genre = pick(world, Object.keys(B.genres).filter((g) => g !== state.lastRival?.genre));
+  const studio = pick(world, RIVALS);
+  const name = pick(world, RIVAL_LAUNCHES[genre].filter((n) => !state.lastRival?.names.includes(n)));
+  const days = wholeBetween(world, R.leadDays);
+  state.rival = { studio, name, genre, launchDay: state.day + days, flop: nextRandom(world) < R.flop, hit: nextRandom(world), out: false, untilDay: null };
+  log(state, 'rival', { name, studio, genre, days });
+  return state.rival;
+}
+function endRival(state) {
+  const { genre, name } = state.rival;
+  state.lastRival = { genre, names: [name, ...(state.lastRival?.names ?? [])].slice(0, 5) };
+  state.rival = null;
+  state.nextRivalDay = state.day + wholeBetween(state.world, B.rival.pauseDays);
+}
+
+function launchRival(state) {
+  const { rival } = state;
+  const { name, studio, genre } = rival;
+  if (rival.flop) {
+    log(state, 'rivalFlop', { name, studio }, 'good');
+    endRival(state);
+    return;
+  }
+  const mine = state.games.filter((g) => g.genre === genre);
+  const hit = mine.filter((g) => !F.holdsPlayers(g, state.day));
+  const loss = lerpRange(B.rival.loss, rival.hit);
+  for (const g of hit) g.players *= 1 - loss / 100;
+  rival.out = true;
+  rival.untilDay = state.day + B.rival.crowdedDays;
+  log(state, 'rivalOut', { name, studio, genre, loss, hit: hit.length, held: mine.length - hit.length }, hit.length ? 'bad' : 'info');
+  award(state, 'scoop', mine.some((g) => g.boughtFor === undefined && state.day - g.releasedDay <= B.rival.freshDays));
 }
 
 // ---------- the day ----------
@@ -646,7 +773,7 @@ function agePlayers(state, g) {
 }
 
 export function tickDay(state, { away = false } = {}) {
-  if (state.bankrupt) return;
+  if (state.bankrupt || (state.challenge && state.challenge.score !== null)) return;
   state.day++;
   state.freelanceToday = 0;
   if (state.pendingTier) {
@@ -707,6 +834,8 @@ export function tickDay(state, { away = false } = {}) {
     if (state.fashion) state.fashion.untilDay++;
     state.nextDilemmaDay++;
     state.nextFashionDay++;
+    if (state.rival) state.rival[state.rival.out ? 'untilDay' : 'launchDay']++;
+    state.nextRivalDay++;
     return;
   }
 
@@ -719,6 +848,7 @@ export function tickDay(state, { away = false } = {}) {
   if (state.dilemma && state.day >= state.dilemma.expiresDay) resolveDilemma(state, state.dilemma.id, 'ignore');
   maybeStartDilemma(state);
   updateFashion(state);
+  updateRival(state);
   updateMarket(state);
 
   if (state.cash < 0) {
@@ -729,6 +859,11 @@ export function tickDay(state, { away = false } = {}) {
       state.bankrupt = true;
       log(state, 'bankrupt', {}, 'bad');
     }
+  }
+  const { challenge } = state;
+  if (challenge && (state.bankrupt || state.day >= B.challenge.days)) {
+    challenge.score = state.bankrupt ? 0 : Math.max(0, state.cash);
+    log(state, 'challengeDone', { score: challenge.score });
   }
 }
 

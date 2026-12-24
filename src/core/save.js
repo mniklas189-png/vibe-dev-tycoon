@@ -2,7 +2,7 @@
 import { BALANCE as B, REGRESSIONS, TOPICS } from '../config/balance.js';
 import { ASSISTANTS } from '../config/assistants.js';
 import { nextRandom } from './rng.js';
-import { SAVE_VERSION, newsFields, rollPromises } from './engine.js';
+import { SAVE_VERSION, newsFields, worldFields, rollPromises } from './engine.js';
 
 export const SAVE_KEY = 'vibe-dev-tycoon';
 
@@ -16,6 +16,13 @@ const migrations = {
     state.genresReleased = [...new Set(s.games.map((g) => g.genre))];
     state.projects = s.projects.map((p) => ({ ...p, promise: null, promiseCosts: rollPromises(state) }));
     state.offers = s.offers.map((o) => ({ ...o, roll: nextRandom(state), haggled: null }));
+    return state;
+  },
+  // 3: sequels, rival releases, daily challenge
+  2(s) {
+    const state = { ...s, ...worldFields(s.seed, s.day) };
+    state.nextRivalDay = s.day + 4;
+    state.projects = s.projects.map((p) => ({ ...p, sequel: null }));
     return state;
   },
 };
@@ -58,7 +65,12 @@ function isValid(s) {
     && !!s.stats && num(s.stats.released, s.stats.sold, s.stats.saleCash, s.stats.earned, s.stats.peakCash)
     && s.projects.every((p) => typeof p.name === 'string' && has(B.genres, p.genre) && has(ASSISTANTS, p.assistant)
       && num(p.id, p.planned, p.done, p.variation) && Object.keys(B.promises).every((k) => num(p.promiseCosts?.[k]))
-      && (p.promise === null || (has(B.promises, p.promise.size) && num(p.promise.wish, p.promise.spent) && typeof p.promise.ready === 'boolean')))
+      && (p.promise === null || (has(B.promises, p.promise.size) && num(p.promise.wish, p.promise.spent) && typeof p.promise.ready === 'boolean'))
+      && (p.sequel === null || (typeof p.sequel?.of === 'string' && num(p.sequel.gameId, p.sequel.series, p.sequel.part, p.sequel.fans, p.sequel.expected))))
+    && num(s.world?.rng, s.nextRivalDay)
+    && (s.rival === null || (has(B.genres, s.rival?.genre) && typeof s.rival.name === 'string' && typeof s.rival.studio === 'string'
+      && num(s.rival.launchDay, s.rival.hit) && typeof s.rival.flop === 'boolean' && (s.rival.out ? num(s.rival.untilDay) : s.rival.out === false)))
+    && (s.challenge === null || (/^\d{4}-\d\d-\d\d$/.test(s.challenge?.date) && num(s.challenge.attempt) && nullOrNum(s.challenge.score)))
     && num(s.trust, s.nextFashionDay, s.nextDilemmaDay) && !!s.trophies && typeof s.trophies === 'object' && Array.isArray(s.genresReleased)
     && (s.fashion === null || (has(B.genres, s.fashion.genre) && num(s.fashion.untilDay)))
     && (s.dilemma === null || (num(s.dilemma.id, s.dilemma.expiresDay, s.dilemma.roll?.reviews, s.dilemma.roll?.players)
@@ -84,5 +96,5 @@ function validGame(g) {
     })
     && (g.beta === null || (has(B.updates, g.beta.type) && ['running', 'found', 'clear'].includes(g.beta.status) && num(g.beta.readyDay, g.beta.points)))
     && (g.broken === null || num(g.broken.previousQuality, g.broken.untilDay))
-    && (g.lastReport === null || (!!g.lastReport.forecast && !!g.lastReport.after));
+    && (g.part === undefined || num(g.part, g.series)) && (g.lastReport === null || (!!g.lastReport.forecast && !!g.lastReport.after));
 }

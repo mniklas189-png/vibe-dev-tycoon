@@ -32,6 +32,11 @@ export function makeBot(cfg) {
     pickyBy: 0,
     spare: 2, // buys only while at least this many slots are free
     bid: 10, // percent below the asking price, 0 = pays it
+    sequel: 'smart', // 'smart' = only if the fans can be satisfied | 'always' | false
+    sequelStretch: 1.5, // smart: at most this many times the usual size
+    rival: true, // avoids the genre of a rival release and hurries updates before it
+    sequelAge: 20, // waits until the old game has this many days of fans
+    keepRights: 1, // asks this much more when the sale would end a series
     ...cfg,
   };
 
@@ -64,7 +69,8 @@ function decideOffers(state, c) {
     const p = F.projection(g);
     if (c.haggle && c.sell !== 'never') E.haggleOffer(state, o.id, c.haggle);
     if (!state.offers.includes(o)) continue; // the buyer walked away
-    const enough = o.amount >= p.low + c.sellAt * (p.high - p.low);
+    const rights = c.sequel && E.sellsRights(state, g) && g.reviews >= B.sequel.minReviews ? c.keepRights : 1;
+    const enough = o.amount >= (p.low + c.sellAt * (p.high - p.low)) * rights && !state.projects.some((x) => x.sequel?.gameId === g.id);
     if (c.sell === 'always' || (c.sell === 'compare' && enough)) E.acceptOffer(state, o.id);
     else E.rejectOffer(state, o.id);
   }
@@ -106,7 +112,10 @@ function updateGames(state, c) {
     else if (g.quality < 75) type = 'content';
     if (!type) continue;
     const { risk } = F.patchForecast(g, type, state.day);
-    const beta = c.patch === 'beta' || (c.patch === 'smart' && risk > c.betaAbove);
+    const left = c.rival && state.rival && !state.rival.out && state.rival.genre === g.genre ? state.rival.launchDay - state.day : null;
+    if (left !== null && left > B.rival.freshDays && left <= 4) continue; // a little later it also keeps the players
+    const hurry = left !== null && left <= B.beta.days ? 0.15 : 0;
+    const beta = c.patch === 'beta' || (c.patch === 'smart' && risk > c.betaAbove + hurry);
     const need = B.updates[type].points + (beta ? B.beta.points + B.beta.fixPoints : 0);
     if (state.points < need) continue;
     if (beta) E.startBeta(state, g.id, type);
@@ -121,18 +130,24 @@ function buildGames(state, c, rand) {
   const size = c.size[state.tier];
   const free = B.tiers[state.tier].slots - state.games.length - state.projects.length;
   if (free > 0 && !state.projects.length) {
-    E.createProject(state, {
+    const next = c.sequel && state.games.filter((g) => !E.sequelBlock(state, g) && state.day - g.releasedDay >= c.sequelAge
+      && (c.sequel === 'always' || F.pointsFor(F.sequelTerms(g, state.day).expected) <= size * c.sequelStretch)).sort((a, b) => b.players - a.players)[0];
+    const calm = GENRES.filter((g) => !c.rival || state.rival?.genre !== g);
+    if (next) E.createProject(state, { name: `${next.name} II`, sequelOf: next.id, assistant: c.assistant });
+    else E.createProject(state, {
       name: `Spiel ${state.nextId}`,
-      genre: c.genre ?? (c.followFashion && state.fashion && state.fashion.untilDay - state.day >= 6 ? state.fashion.genre : null) ?? GENRES[Math.floor(rand() * GENRES.length)],
+      genre: c.genre ?? (c.followFashion && state.fashion && state.fashion.untilDay - state.day >= 6 && calm.includes(state.fashion.genre) ? state.fashion.genre : null) ?? calm[Math.floor(rand() * calm.length)],
       assistant: c.assistant,
     });
   }
   for (const p of [...state.projects]) {
+    const size = Math.max(c.size[state.tier], p.sequel ? Math.min(F.pointsFor(p.sequel.expected) + 1, Math.round(c.size[state.tier] * c.sequelStretch)) : 0);
     if (p.planned < size) E.investPoints(state, p.id, size - p.planned);
     const want = c.promise === 'smart' ? (size >= 18 ? 'medium' : 'small') : c.promise;
     if (want !== 'none' && !p.promise) E.makePromise(state, p.id, want);
     while (p.promise && !p.promise.ready && p.planned >= size && E.workOnPromise(state, p.id).ok) { /* push on */ }
-    if (p.done >= size && (!p.promise || p.promise.ready)) E.releaseProject(state, p.id);
+    const wait = c.rival && F.crowded(state, p.genre) && state.rival.untilDay - state.day <= 3;
+    if (!wait && p.done >= size && (!p.promise || p.promise.ready)) E.releaseProject(state, p.id);
   }
 }
 
@@ -171,6 +186,7 @@ export function randomBot(state, rand) {
       () => g?.broken && E.rollback(state, g.id),
       () => state.offers[0] && (rand() < 0.5 ? E.acceptOffer : E.rejectOffer)(state, state.offers[0].id),
       () => E.freelance(state),
+      () => g && E.createProject(state, { name: 'Zufall II', sequelOf: g.id, assistant: 'fast', points: 10 }),
       () => p && E.makePromise(state, p.id, any(Object.keys(B.promises))),
       () => p?.promise && E.workOnPromise(state, p.id),
       () => state.offers[0] && E.haggleOffer(state, state.offers[0].id, any([10, 20, 35])),
@@ -217,6 +233,15 @@ export const PROBES = {
   bidFull: makeBot({ bid: 0 }),
   bid20: makeBot({ bid: 20 }),
   bid35: makeBot({ bid: 35 }),
+  sequelNever: makeBot({ sequel: false }),
+  sequelAlways: makeBot({ sequel: 'always', sequelStretch: 1 }),
+  sequelBig: makeBot({ sequel: 'always', sequelStretch: 3 }),
+  sequelSoon: makeBot({ sequelAge: 0 }),
+  sellSoon: makeBot({ sell: 'always', sequelAge: 0 }), // always sells, but plans the next part first
+  sequelLate: makeBot({ sequelAge: 30 }),
+  rivalBlind: makeBot({ rival: false }),
+  rights10: makeBot({ keepRights: 1.1 }),
+  rights30: makeBot({ keepRights: 1.3 }),
   noFashion: makeBot({ followFashion: false }),
   noUpdates: makeBot({ patch: 'none' }),
   alwaysSell: makeBot({ sell: 'always' }),
