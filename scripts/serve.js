@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 const root = normalize(join(fileURLToPath(import.meta.url), '..', '..'));
 const port = Number(process.env.PORT) || 5173;
 const types = {
+  '.mp3': 'audio/mpeg',
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.ttf': 'font/ttf', '.svg': 'image/svg+xml',
 };

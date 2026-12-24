@@ -1,10 +1,11 @@
 // Turns the state into the HTML of the desk. Reads state, never changes it.
-import { BALANCE as B } from '../config/balance.js';
+import { BALANCE as B, TROPHIES } from '../config/balance.js';
 import { ASSISTANTS } from '../config/assistants.js';
 import * as F from '../core/formulas.js';
 import { budget, patchBlock, releaseBlock } from '../core/engine.js';
 import { t, fmt, esc } from './text.js';
 import { cover, history } from './art.js';
+import { sound } from './sound.js';
 
 const button = (action, label, { id = '', cls = '', disabled = false, aria = '', extra = '' } = {}) =>
   `<button type="button" class="btn ${cls}" data-action="${action}" data-id="${id}"${disabled ? ' disabled' : ''}${aria ? ` aria-label="${esc(aria)}"` : ''} ${extra}>${label}</button>`;
@@ -30,6 +31,7 @@ export function header(state) {
         <div class="date"><strong>${t.header.day(state.day)}</strong><span id="clock-state"></span></div>
         <button type="button" class="btn key" data-action="pause" aria-pressed="${state.paused}">${t.header.pause}</button>
         ${B.time.speeds.map((s) => `<button type="button" class="btn key" data-action="speed" data-id="${s}" aria-label="${t.header.speedLabel(s)}" aria-pressed="${!state.paused && state.speed === s}">${t.header.speed(s)}</button>`).join('')}
+        <button type="button" class="btn key" data-action="sound" data-id="all" aria-label="${t.header.soundLabel}" aria-pressed="${sound.music || sound.effects}">${t.header.sound} ${t.sound.state(sound.music || sound.effects)}</button>
       </div>
     </div>`;
 }
@@ -45,10 +47,12 @@ function hint(state) {
   if (!projects.length && !games.length && !stats.released) return H.start;
   if (stats.released === 0 && p) return p.done >= B.build.minPoints ? (p.done >= p.planned ? H.allBuilt : H.ready) : H.building(fmt.pts(B.build.minPoints));
   if (state.offers.length && stats.sold === 0) return H.offer;
+  if (state.dilemma && !state.log.some((l) => l.key === 'dilemmaDone')) return H.dilemma;
   if (games.some((g) => g.beta && g.beta.status !== 'running')) return H.beta;
   const dead = games.find((g) => F.dailyFinance(g.players, g.genre).net < 0);
   if (dead) return H.deadGame(esc(dead.name));
   if (games.length && games.every((g) => g.build === 1 && !g.beta) && stats.released < 3) return H.update;
+  if (stats.released && p && !p.promise && stats.released < 4 && !state.trophies.cutPromise) return H.promise;
   if (state.points >= B.tiers[state.tier].maxPoints) return H.fullPoints;
   if (state.tier === 'free' && !state.pendingTier && !state.paidTiers.length && state.cash >= B.tiers.plus.setupFee) return H.plus(B.tiers.plus.costPerDay);
   return null;
@@ -65,6 +69,7 @@ export function work(state) {
   }
   if (note) html += `<p class="postit" data-key="hint">${note}</p>`;
   if (state.offers.length) html += `<section class="offers" data-key="offers">${state.offers.map((o) => offer(state, o)).join('')}</section>`;
+  if (state.dilemma || state.fashion) html += `<div class="news" data-key="news">${state.dilemma ? dilemma(state) : ''}${state.fashion ? fashion(state) : ''}</div>`;
   html += `<section data-key="projects"><div class="head"><h2>${t.projects.title}</h2>
       ${button('new-project', t.projects.create, { cls: 'primary', disabled: full })}</div>
       ${full ? `<p class="aside">${t.projects.limit(B.build.maxProjects)}</p>` : ''}
@@ -73,7 +78,25 @@ export function work(state) {
   html += `<section data-key="games"><div class="head"><h2>${t.games.title}</h2><span class="aside">${t.games.slots(state.games.length, slots)}</span></div>
       <div class="shelf">${state.games.map((g) => game(state, g, g === best)).join('')}
       ${empty ? `<div class="gap" data-key="gap"><strong>${t.games.free}${empty > 1 ? ` ×${empty}` : ''}</strong><span>${t.games.freeText}</span></div>` : ''}</div></section>`;
-  return html;
+  return html + market(state);
+}
+
+function market(state) {
+  const M = t.market;
+  const note = !state.stats.released ? M.closed : state.listings.length ? M.intro : M.empty;
+  return `<section data-key="market" class="market"><div class="head"><h2>${M.title}</h2></div><p class="aside">${note}</p>
+    ${state.listings.length ? `<div class="ads">${state.listings.map((l) => listing(l)).join('')}</div>` : ''}</section>`;
+}
+
+function listing(l) {
+  const M = t.market;
+  const g = l.game;
+  const trend = F.trendOf(g);
+  return `<article class="ad" data-key="ad-${l.id}"><div class="picture">${cover(l.id, g.genre)}</div>
+    <div class="what"><h3>${esc(g.name)}</h3><p>${t.genres[g.genre].name} ${M.seller(esc(l.seller))}</p></div>
+    <dl class="rows"><div><dt>${M.ask}</dt><dd>${fmt.money(l.ask)}</dd></div><div><dt>${M.perDay}</dt><dd>${fmt.signedMoney(F.dailyFinance(g.players, g.genre).net)}</dd></div>
+      <div><dt>${M.trend}</dt><dd>${fmt.signed(trend)}\u00a0%</dd></div></dl>
+    <p class="aside"><span data-expires="${l.expiresDay}"></span></p>${button('open-listing', M.open, { id: l.id })}</article>`;
 }
 
 function bestseller(state) {
@@ -91,6 +114,29 @@ function offer(state, o) {
     ${button('open-offer', t.offers.open, { id: o.id, cls: 'primary' })}</article>`;
 }
 
+function dilemma(state) {
+  const d = state.dilemma;
+  const g = state.games.find((x) => x.id === d.gameId);
+  const T = t.topics[d.topic];
+  return `<article class="flyer" data-key="dilemma-${d.id}"><h3>${t.dilemma.title(T.title, esc(g.name))}</h3>
+    <p>${t.dilemma.card(T.core[0], T.casual[0])}, <span data-expires="${d.expiresDay}"></span></p>${button('open-dilemma', t.dilemma.open, { id: d.id, cls: 'primary' })}</article>`;
+}
+
+function fashion(state) {
+  const { genre, untilDay } = state.fashion;
+  return `<article class="clipping" data-key="fashion"><p class="paper">${t.fashion.paper}</p><h3>${t.fashion.title(t.genres[genre].name)}</h3>
+    <p>${t.fashion.text(B.fashion.bonus)}</p><p class="mono"><span data-expires="${untilDay}"></span></p></article>`;
+}
+
+function promiseBlock(state, p) {
+  const M = t.promise;
+  if (!p.promise) return '';
+  const { size, spent, ready, wish } = p.promise;
+  return `<div class="promise"><p><strong>${M.status(t.promises[size].name)}</strong></p>
+    ${ready ? `<p>${M.ready(wish)}</p>` : `<p class="mono">${M.spent(spent, B.promises[size].cost)}</p><p>${M.chance(F.finishChance(size, spent))}</p>
+    ${button('promise-work', M.work, { id: p.id, disabled: state.points < 1 })}`}</div>`;
+}
+
 function project(state, p) {
   const P = t.projects;
   const range = (points) => (points > 0 ? fmt.range(F.qualityRange(points)) : P.notYet);
@@ -106,9 +152,12 @@ function project(state, p) {
       <i style="width:${(p.done / width) * 100}%"></i><b style="left:${(B.build.minPoints / width) * 100}%"></b></div>
     <p class="mono">${P.progress(p.done, p.planned)}</p>
     <dl class="pairs"><div><dt>${P.qualityNow}</dt><dd>${range(p.done)}</dd></div>${partial ? `<div><dt>${P.qualityDone}</dt><dd>${range(p.planned)}</dd></div>` : ''}</dl>
+    ${state.fashion?.genre === p.genre ? `<p class="status">${t.fashion.project(B.fashion.bonus, state.fashion.untilDay - state.day)}</p>` : ''}
+    ${promiseBlock(state, p)}
     <div class="actions">
       ${button('release', partial ? P.releaseEarly : P.release, { id: p.id, cls: 'primary', disabled: !!blocked })}
       ${steps.map((n) => button('invest', P.invest(n), { id: p.id, disabled: available < n, aria: P.investLabel(n, p.name), extra: `data-n="${n}"` })).join('')}
+      ${p.promise ? '' : button('open-promise', t.promise.make, { id: p.id })}
       ${button('discard', P.discard, { id: p.id, cls: 'quiet' })}
     </div>
     ${blocked ? `<p class="aside">${blocked === 'slots' ? P.blocked.slots : P.blocked.minPoints(B.build.minPoints)}</p>` : partial ? `<p class="aside">${P.leftover(p.planned - p.done)}</p>` : ''}
@@ -127,6 +176,7 @@ function game(state, g, isBest) {
   const tags = [
     isBest ? `<span class="stamp">${G.best}</span>` : '',
     g.broken ? `<span class="stamp red">${G.broken(t.regressions[g.broken.regression])}</span>` : '',
+    g.boughtFor !== undefined ? `<span class="stamp">${t.market.tag}</span>` : '',
     state.offers.some((o) => o.gameId === g.id) ? `<span class="stamp blue">${G.offerOpen}</span>` : '',
   ].join('');
   let action;
@@ -155,7 +205,21 @@ function game(state, g, isBest) {
 // ---------- side ----------
 
 export function side(state) {
-  return aiCard(state) + receipt(state) + logbook(state);
+  return aiCard(state) + receipt(state) + board(state) + logbook(state) + soundBox();
+}
+
+function soundBox() {
+  const toggle = (id) => `<button type="button" class="btn key" data-action="sound" data-id="${id}" aria-label="${t.sound[id]}" aria-pressed="${sound[id]}">${t.sound[id]} ${t.sound.state(sound[id])}</button>`;
+  return `<section class="sound" data-key="sound"><h2>${t.sound.title}</h2><div class="actions">${toggle('music')}${toggle('effects')}</div></section>`;
+}
+
+function board(state) {
+  const X = t.board;
+  const won = TROPHIES.filter((id) => state.trophies[id] !== undefined);
+  const latest = won.sort((a, b) => state.trophies[b] - state.trophies[a])[0];
+  return `<section class="corkboard" data-key="board"><h2>${X.title}</h2>
+    <dl class="pairs"><div><dt>${X.trust}</dt><dd>${fmt.int(state.trust)}/100</dd></div><div><dt>${X.trophies}</dt><dd>${X.count(won.length, TROPHIES.length)}</dd></div></dl>
+    ${latest ? `<p>${X.latest(t.trophies[latest][0])}</p>` : ''}<div class="actions">${button('open-trophies', X.open)}</div></section>`;
 }
 
 function aiCard(state) {

@@ -1,12 +1,24 @@
 // Save format: { version, savedAt, state }. Storage is passed in, so this runs without a browser.
-import { BALANCE as B, REGRESSIONS } from '../config/balance.js';
+import { BALANCE as B, REGRESSIONS, TOPICS } from '../config/balance.js';
 import { ASSISTANTS } from '../config/assistants.js';
-import { SAVE_VERSION } from './engine.js';
+import { nextRandom } from './rng.js';
+import { SAVE_VERSION, newsFields, rollPromises } from './engine.js';
 
 export const SAVE_KEY = 'vibe-dev-tycoon';
 
 // migrations[n] turns a version n state into version n + 1
-const migrations = {};
+const migrations = {
+  // 2: devlog promises, player groups, genre in fashion, trophies, haggling, market place
+  1(s) {
+    const state = { ...s, ...newsFields(s.day) };
+    state.nextFashionDay = s.day + 2;
+    state.nextDilemmaDay = s.day + 4;
+    state.genresReleased = [...new Set(s.games.map((g) => g.genre))];
+    state.projects = s.projects.map((p) => ({ ...p, promise: null, promiseCosts: rollPromises(state) }));
+    state.offers = s.offers.map((o) => ({ ...o, roll: nextRandom(state), haggled: null }));
+    return state;
+  },
+};
 
 export function serialize(state, now) {
   return JSON.stringify({ version: SAVE_VERSION, savedAt: now, state });
@@ -45,11 +57,19 @@ function isValid(s) {
     && [s.projects, s.games, s.offers, s.sold, s.log, s.paidTiers].every(Array.isArray) && num(s.pendingFee)
     && !!s.stats && num(s.stats.released, s.stats.sold, s.stats.saleCash, s.stats.earned, s.stats.peakCash)
     && s.projects.every((p) => typeof p.name === 'string' && has(B.genres, p.genre) && has(ASSISTANTS, p.assistant)
-      && num(p.id, p.planned, p.done, p.variation))
+      && num(p.id, p.planned, p.done, p.variation) && Object.keys(B.promises).every((k) => num(p.promiseCosts?.[k]))
+      && (p.promise === null || (has(B.promises, p.promise.size) && num(p.promise.wish, p.promise.spent) && typeof p.promise.ready === 'boolean')))
+    && num(s.trust, s.nextFashionDay, s.nextDilemmaDay) && !!s.trophies && typeof s.trophies === 'object' && Array.isArray(s.genresReleased)
+    && (s.fashion === null || (has(B.genres, s.fashion.genre) && num(s.fashion.untilDay)))
+    && (s.dilemma === null || (num(s.dilemma.id, s.dilemma.expiresDay, s.dilemma.roll?.reviews, s.dilemma.roll?.players)
+      && TOPICS.includes(s.dilemma.topic) && s.games.some((g) => g.id === s.dilemma.gameId)))
     && s.games.every(validGame)
-    && s.offers.every((o) => num(o.id, o.gameId, o.amount, o.expiresDay) && s.games.some((g) => g.id === o.gameId))
+    && s.offers.every((o) => num(o.id, o.gameId, o.amount, o.expiresDay, o.roll) && [null, 'deal', 'stays'].includes(o.haggled) && s.games.some((g) => g.id === o.gameId))
     && s.sold.every((x) => num(x.price, x.day, x.earnedSince, x.reports) && has(B.genres, x.game?.genre)
       && num(x.game.players, x.game.quality, x.game.reviews, x.game.daysSinceMajor, x.game.majors, x.game.mood))
+    && Array.isArray(s.listings) && s.listings.every((l) => num(l.id, l.markup, l.ask, l.roll, l.expiresDay) && typeof l.seller === 'string'
+      && typeof l.tried === 'boolean' && typeof l.game?.name === 'string' && has(B.genres, l.game.genre) && has(ASSISTANTS, l.game.assistant)
+      && num(l.game.quality, l.game.reviews, l.game.players, l.game.daysSinceMajor, l.game.majors, l.game.mood))
     && s.log.every((l) => typeof l.key === 'string' && num(l.day) && !!l.params);
 }
 

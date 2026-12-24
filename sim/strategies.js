@@ -23,6 +23,15 @@ export function makeBot(cfg) {
     maxTier: 'studio',
     downgrade: true, // step down a tier when the money runs out
     freelance: 'spare', // 'spare' | 'only' | 'broke'
+    promise: 'smart', // 'none' | 'small' | 'medium' | 'big' | 'smart' (by size of the game)
+    group: 'smart', // 'core' | 'casual' | 'both' | 'ignore' | 'smart' (by age of the game)
+    followFashion: true,
+    haggle: 10, // percent asked on top of an offer worth taking, 0 = never
+    buy: 'picky', // 'picky' = only games about as good as our own | 'any' | false
+    buyAt: 0.8, // pays at most this share of the cautious estimate
+    pickyBy: 0,
+    spare: 2, // buys only while at least this many slots are free
+    bid: 10, // percent below the asking price, 0 = pays it
     ...cfg,
   };
 
@@ -30,6 +39,7 @@ export function makeBot(cfg) {
     if (state.day % c.every) return;
     decideOffers(state, c);
     settlePatches(state);
+    if (state.dilemma) decideDilemma(state, c);
     for (const g of [...state.games]) {
       if (F.dailyFinance(g.players, g.genre).net <= 0.3) E.retireGame(state, g.id);
     }
@@ -41,6 +51,7 @@ export function makeBot(cfg) {
     if (c.patch !== 'none') updateGames(state, c);
     buildGames(state, c, rand);
     chooseTier(state, c);
+    if (c.buy) shop(state, c);
     const max = B.tiers[state.tier].maxPoints;
     if (c.freelance === 'spare' && state.points >= max - 1) E.freelance(state);
     if (c.freelance !== 'never' && state.cash < 10 && B.tiers[state.tier].costPerDay > 0) E.freelance(state);
@@ -51,10 +62,31 @@ function decideOffers(state, c) {
   for (const o of [...state.offers]) {
     const g = state.games.find((x) => x.id === o.gameId);
     const p = F.projection(g);
+    if (c.haggle && c.sell !== 'never') E.haggleOffer(state, o.id, c.haggle);
+    if (!state.offers.includes(o)) continue; // the buyer walked away
     const enough = o.amount >= p.low + c.sellAt * (p.high - p.low);
     if (c.sell === 'always' || (c.sell === 'compare' && enough)) E.acceptOffer(state, o.id);
     else E.rejectOffer(state, o.id);
   }
+}
+
+// Buys what should earn its price back even by the cautious estimate.
+function shop(state, c) {
+  for (const l of [...state.listings]) {
+    if (B.tiers[state.tier].slots - state.games.length < c.spare) return;
+    const reserve = B.tiers[state.tier].costPerDay * c.reserveDays + 10;
+    const own = F.baseQuality(c.size[state.tier]); // what a new game of our own would be like
+    if (c.buy === 'picky' && l.game.quality < own - c.pickyBy) continue;
+    const worth = (price) => price <= c.buyAt * F.projection(l.game).low && state.cash - price >= reserve;
+    if (c.bid && !l.tried && worth(F.bidPrice(l.ask, c.bid))) E.bidOnListing(state, l.id, c.bid);
+    if (state.listings.includes(l) && worth(l.ask)) E.bidOnListing(state, l.id, 0);
+  }
+}
+
+function decideDilemma(state, c) {
+  const g = state.games.find((x) => x.id === state.dilemma.gameId);
+  const choice = c.group === 'smart' ? (F.trendOf(g) > -3 ? 'core' : 'casual') : c.group;
+  if (!E.resolveDilemma(state, state.dilemma.id, choice).ok) E.resolveDilemma(state, state.dilemma.id, 'ignore');
 }
 
 function settlePatches(state) {
@@ -91,13 +123,16 @@ function buildGames(state, c, rand) {
   if (free > 0 && !state.projects.length) {
     E.createProject(state, {
       name: `Spiel ${state.nextId}`,
-      genre: c.genre ?? GENRES[Math.floor(rand() * GENRES.length)],
+      genre: c.genre ?? (c.followFashion && state.fashion && state.fashion.untilDay - state.day >= 6 ? state.fashion.genre : null) ?? GENRES[Math.floor(rand() * GENRES.length)],
       assistant: c.assistant,
     });
   }
   for (const p of [...state.projects]) {
     if (p.planned < size) E.investPoints(state, p.id, size - p.planned);
-    if (p.done >= size) E.releaseProject(state, p.id);
+    const want = c.promise === 'smart' ? (size >= 18 ? 'medium' : 'small') : c.promise;
+    if (want !== 'none' && !p.promise) E.makePromise(state, p.id, want);
+    while (p.promise && !p.promise.ready && p.planned >= size && E.workOnPromise(state, p.id).ok) { /* push on */ }
+    if (p.done >= size && (!p.promise || p.promise.ready)) E.releaseProject(state, p.id);
   }
 }
 
@@ -136,6 +171,11 @@ export function randomBot(state, rand) {
       () => g?.broken && E.rollback(state, g.id),
       () => state.offers[0] && (rand() < 0.5 ? E.acceptOffer : E.rejectOffer)(state, state.offers[0].id),
       () => E.freelance(state),
+      () => p && E.makePromise(state, p.id, any(Object.keys(B.promises))),
+      () => p?.promise && E.workOnPromise(state, p.id),
+      () => state.offers[0] && E.haggleOffer(state, state.offers[0].id, any([10, 20, 35])),
+      () => state.listings[0] && E.bidOnListing(state, any(state.listings).id, any([0, 10, 20, 35])),
+      () => state.dilemma && E.resolveDilemma(state, state.dilemma.id, any(['core', 'casual', 'both', 'ignore'])),
       () => rand() < 0.15 && E.changeTier(state, any(B.tierOrder)),
       () => g && rand() < 0.1 && E.retireGame(state, g.id),
     ])();
@@ -162,6 +202,22 @@ export const PROBES = {
   stubborn: makeBot({ patch: 'direct', reserveDays: 0.5, needNet: -9, sellAt: 2, freelance: 'never', downgrade: false }),
   hotfixSpam: makeBot({ small: 'hotfix' }),
   slowHuman: makeBot({ every: 3, betaAbove: 0.3 }),
+  promiseNone: makeBot({ promise: 'none' }),
+  promiseSmall: makeBot({ promise: 'small' }),
+  promiseMedium: makeBot({ promise: 'medium' }),
+  promiseBig: makeBot({ promise: 'big' }),
+  groupCore: makeBot({ group: 'core' }),
+  groupCasual: makeBot({ group: 'casual' }),
+  groupBoth: makeBot({ group: 'both' }),
+  groupIgnore: makeBot({ group: 'ignore' }),
+  haggleNever: makeBot({ haggle: 0 }),
+  haggle20: makeBot({ haggle: 20 }),
+  haggle35: makeBot({ haggle: 35 }),
+  noMarket: makeBot({ buy: false }),
+  bidFull: makeBot({ bid: 0 }),
+  bid20: makeBot({ bid: 20 }),
+  bid35: makeBot({ bid: 35 }),
+  noFashion: makeBot({ followFashion: false }),
   noUpdates: makeBot({ patch: 'none' }),
   alwaysSell: makeBot({ sell: 'always' }),
   neverSell: makeBot({ sell: 'never' }),

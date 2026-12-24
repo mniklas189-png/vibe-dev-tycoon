@@ -4,6 +4,7 @@ import * as E from '../core/engine.js';
 import { SAVE_KEY, serialize, parseSave } from '../core/save.js';
 import { t } from './text.js';
 import { morph } from './morph.js';
+import { sound, setSound, unlock, play, playEvents } from './sound.js';
 import { header, work, side, eventText } from './desk.js';
 import { dialogHtml, MANDATORY, TOUR } from './dialogs.js';
 
@@ -17,6 +18,7 @@ let canSave = true;
 let last = Date.now(); // real time up to which the game has been simulated
 let seenLog = 0;
 let toastTimer = 0;
+let heard = false; // whether the last drawing made a sound of its own
 
 // ---------- saving ----------
 
@@ -193,6 +195,7 @@ function close() {
 
 function announce() {
   const fresh = state.log.filter((l) => l.id > seenLog);
+  heard = playEvents(fresh);
   seenLog = state.log[0]?.id ?? seenLog;
   const entry = fresh.find((l) => l.tone === 'bad') ?? fresh.find((l) => l.tone === 'good') ?? fresh[0];
   if (entry && !open) toast(eventText(entry), entry.tone);
@@ -220,6 +223,12 @@ const actions = {
   pause() { state.paused = !state.paused; },
   speed(id) { state.speed = id; state.paused = false; },
   close,
+  sound(id) {
+    if (id === 'all') {
+      const on = !(sound.music || sound.effects);
+      setSound({ music: on, effects: on });
+    } else setSound({ [id]: !sound[id] });
+  },
 
   tour: () => show({ kind: 'tour', step: 0 }),
   'tour-next': () => show({ kind: 'tour', step: Math.min(open.step + 1, TOUR.length - 1) }),
@@ -236,7 +245,18 @@ const actions = {
     dialog.querySelector('input[name=name]').value = open.name;
   },
   invest: (id, el) => E.investPoints(state, id, Number(el.dataset.n)),
-  release: (id) => E.releaseProject(state, id),
+  release(id) {
+    const p = state.projects.find((x) => x.id === id);
+    if (p?.promise && !p.promise.ready) show({ kind: 'cut', projectId: id });
+    else E.releaseProject(state, id);
+  },
+  'cut-yes'(id) { E.releaseProject(state, id); close(); },
+  'open-promise': (id) => show({ kind: 'promise', projectId: id }),
+  promise: (size) => finish(E.makePromise(state, open.projectId, size)),
+  'promise-work': (id) => E.workOnPromise(state, id),
+  'open-dilemma': (id) => show({ kind: 'dilemma', dilemmaId: id }),
+  dilemma: (choice) => finish(E.resolveDilemma(state, open.dilemmaId, choice)),
+  'open-trophies': () => show({ kind: 'trophies' }),
   discard: (id) => show({ kind: 'discard', projectId: id }),
   'discard-yes'(id) { E.discardProject(state, id); close(); },
 
@@ -252,6 +272,17 @@ const actions = {
   'open-offer': (id) => show({ kind: 'offer', offerId: id }),
   'offer-confirm': () => show({ ...open, confirm: true }),
   'offer-back': () => show({ ...open, confirm: false }),
+  haggle(percent) {
+    const r = E.haggleOffer(state, open.offerId, percent);
+    if (r.outcome === 'gone') gone(t.haggle.goneBuyer);
+    else if (!r.ok) finish(r);
+  },
+  'open-listing': (id) => show({ kind: 'listing', listingId: id }),
+  bid(percent) {
+    const r = E.bidOnListing(state, open.listingId, percent);
+    if (r.outcome === 'gone') gone(t.haggle.goneSeller);
+    else if (r.outcome !== 'stays') finish(r);
+  },
   sell: (id) => finish(E.acceptOffer(state, id)),
   reject: (id) => finish(E.rejectOffer(state, id)),
 
@@ -271,6 +302,12 @@ const actions = {
   reload: () => location.reload(),
 };
 
+// The other side walked away: say so where the player is looking.
+function gone(message) {
+  close();
+  toast(message, 'bad');
+}
+
 function finish(result) {
   if (result.ok) close();
   else if (result.error === 'expired' || result.error === 'missing') {
@@ -284,9 +321,12 @@ document.addEventListener('click', (event) => {
   if (!el || el.disabled) return;
   const raw = el.dataset.id;
   const id = raw !== '' && !Number.isNaN(Number(raw)) ? Number(raw) : raw;
+  const before = open;
   actions[el.dataset.action]?.(id, el);
   save(); // before the result is drawn, so a reload can never undo or repeat an action
+  unlock();
   render();
+  if (!heard) play(el.dataset.action === 'freelance' ? 'till' : open && !before ? 'paper' : 'click');
 });
 
 dialog.addEventListener('input', (event) => {
@@ -305,7 +345,9 @@ dialog.addEventListener('submit', (event) => {
   if (result.ok) close();
   else open.error = result.error === 'name';
   save();
+  unlock();
   render();
+  if (result.ok) play('write');
 });
 
 dialog.addEventListener('cancel', (event) => {

@@ -1,11 +1,12 @@
 // Game rules as plain functions on a plain state object. No DOM, no clock, no Math.random.
 // Actions return { ok: true, ... } or { ok: false, error }, and never throw on bad input.
-import { BALANCE as B, REGRESSIONS, BUYERS } from '../config/balance.js';
+import { BALANCE as B, REGRESSIONS, BUYERS, TOPICS, TROPHY_LIMITS as LIMIT } from '../config/balance.js';
+import { RIVALS, RIVAL_GAMES } from '../config/rivals.js';
 import { ASSISTANTS } from '../config/assistants.js';
 import { nextRandom, between, pick } from './rng.js';
 import * as F from './formulas.js';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 const fail = (error) => ({ ok: false, error });
 const LOG_LIMIT = 40;
 
@@ -37,9 +38,32 @@ export function createState(seed) {
     bankrupt: false,
     goalIndex: 0,
     unseenReport: null,
+    ...newsFields(0),
     lastDay: null,
     stats: { released: 0, sold: 0, saleCash: 0, earned: 0, freelance: 0, peakCash: B.start.cash, best: null, rollbacks: 0 },
   };
+}
+
+// Fields added with save version 2. Older saves get them on loading.
+export function newsFields(day) {
+  return {
+    trust: B.trust.start,
+    fashion: null, // { genre, untilDay }
+    nextFashionDay: day + B.fashion.firstDay,
+    dilemma: null, // { id, gameId, topic, expiresDay, roll }
+    nextDilemmaDay: day + B.dilemma.firstDay,
+    trophies: {}, // id -> day
+    genresReleased: [],
+    listings: [], // market place: { id, seller, game, markup, ask, roll, tried, expiresDay }
+  };
+}
+export const rollPromises = (state) =>
+  Object.fromEntries(Object.entries(B.promises).map(([size, { cost: [min, max] }]) => [size, min + Math.floor(nextRandom(state) * (max - min + 1))]));
+
+function award(state, id, reached = true) {
+  if (!reached || state.trophies[id] !== undefined) return;
+  state.trophies[id] = state.day;
+  log(state, 'trophy', { id }, 'good');
 }
 
 function log(state, key, params = {}, tone = 'info') {
@@ -61,11 +85,13 @@ function addCash(state, amount) {
   if (state.cash >= 0 && state.debtDaysLeft !== null) {
     state.debtDaysLeft = null;
     log(state, 'debtCleared', {}, 'good');
+    award(state, 'comeback');
   }
   while (state.goalIndex < B.goals.length && state.cash >= B.goals[state.goalIndex]) {
     log(state, 'goal', { amount: B.goals[state.goalIndex], index: state.goalIndex }, 'good');
     state.goalIndex++;
   }
+  award(state, 'fortune', state.cash >= LIMIT.fortune);
 }
 
 export function budget(state) {
@@ -125,6 +151,7 @@ export function createProject(state, { name, genre, assistant, points = 0 }) {
     id: state.nextId++, name: clean, genre, assistant,
     planned: 0, done: 0, createdDay: state.day,
     variation: between(state, -B.build.variation, B.build.variation),
+    promise: null, promiseCosts: rollPromises(state), // rolled now, so looking twice changes nothing
   };
   state.projects.push(project);
   if (points > 0) investPoints(state, project.id, points);
@@ -141,9 +168,40 @@ export function investPoints(state, projectId, amount) {
   return { ok: true, invested: n };
 }
 
+// ---------- devlog promises ----------
+
+export function makePromise(state, projectId, size) {
+  const p = state.projects.find((x) => x.id === projectId);
+  if (!p || state.bankrupt || !Object.hasOwn(B.promises, size)) return fail('missing');
+  if (p.promise) return fail('promised');
+  p.promise = { size, wish: F.wishlist(size, state.trust), spent: 0, ready: false };
+  log(state, 'promised', { name: p.name, size, wish: p.promise.wish });
+  return { ok: true };
+}
+
+export function workOnPromise(state, projectId) {
+  const p = state.projects.find((x) => x.id === projectId);
+  if (!p?.promise || p.promise.ready || state.bankrupt) return fail('missing');
+  if (!spend(state, 1)) return fail('points');
+  p.promise.spent++;
+  if (p.promise.spent >= p.promiseCosts[p.promise.size]) {
+    p.promise.ready = true;
+    log(state, 'promiseReady', { name: p.name, size: p.promise.size, spent: p.promise.spent }, 'good');
+  }
+  return { ok: true, ready: p.promise.ready };
+}
+
+function breakPromise(state, project) {
+  const { size } = project.promise;
+  state.trust = F.clamp(state.trust - B.promises[size].trustCut, 0, 100);
+  log(state, 'promiseCut', { name: project.name, size, trust: state.trust }, 'bad');
+  award(state, 'cutPromise');
+}
+
 export function discardProject(state, projectId) {
   const i = state.projects.findIndex((x) => x.id === projectId);
   if (i < 0) return fail('missing');
+  if (state.projects[i].promise) breakPromise(state, state.projects[i]);
   state.projects.splice(i, 1);
   return { ok: true };
 }
@@ -161,11 +219,12 @@ export function releaseProject(state, projectId) {
   if (blocked) return fail(blocked);
   const quality = F.clamp(F.baseQuality(p.done) + p.variation, 1, 100);
   const spread = B.live.reviewStartSpread;
+  const cut = p.promise && !p.promise.ready ? B.promises[p.promise.size].cutReviews : 0;
   const game = {
     id: p.id, name: p.name, genre: p.genre, assistant: p.assistant,
     quality,
-    reviews: F.clamp(quality + between(state, -spread, spread), 0, 100),
-    players: F.launchPlayers(quality, p.genre),
+    reviews: F.clamp(quality + between(state, -spread, spread) - cut, 0, 100),
+    players: Math.round(F.launchPlayers(quality, p.genre) * (1 + F.launchBonus(state, p) / 100)),
     daysSinceMajor: 0, majors: 0, mood: 0, build: 1,
     releasedDay: state.day,
     lastReleaseDay: state.day - B.updateRules.hypeRecoveryDays, // full hype for the first update
@@ -176,6 +235,17 @@ export function releaseProject(state, projectId) {
   state.games.push(game);
   state.stats.released++;
   log(state, 'released', { name: game.name, players: game.players, quality }, 'good');
+  if (cut) breakPromise(state, p);
+  else if (p.promise) {
+    state.trust = F.clamp(state.trust + B.promises[p.promise.size].trustKept, 0, 100);
+    log(state, 'promiseKept', { name: p.name, size: p.promise.size, wish: p.promise.wish, trust: state.trust }, 'good');
+    award(state, 'keptBig', p.promise.size === 'big');
+  }
+  if (!state.genresReleased.includes(p.genre)) state.genresReleased.push(p.genre);
+  if (state.stats.released === 1) { addListing(state); addListing(state); } // the market place opens
+  award(state, 'firstRelease');
+  award(state, 'allGenres', state.genresReleased.length === Object.keys(B.genres).length);
+  award(state, 'fullHouse', state.games.length >= 5);
   return { ok: true, id: game.id };
 }
 
@@ -190,6 +260,7 @@ function removeGame(state, game) {
   state.games = state.games.filter((g) => g !== game);
   state.offers = state.offers.filter((o) => o.gameId !== game.id);
   if (state.unseenReport === game.id) state.unseenReport = null;
+  if (state.dilemma?.gameId === game.id) state.dilemma = null;
 }
 
 // ---------- decision A: patches ----------
@@ -303,6 +374,7 @@ function ship(state, game, type, forecast, betaResult) {
     state.offers = state.offers.filter((o) => o.gameId !== game.id);
     log(state, 'patchBroken', { name: game.name, regression: draft.regression }, 'bad');
     if (withdrawn) log(state, 'offerWithdrawn', { name: game.name }, 'bad');
+    award(state, 'missedBug', betaResult === 'clear');
   } else {
     game.broken = null; // a working build on top closes an older rollback window
     game.players *= 1 + gain.players / 100;
@@ -313,6 +385,7 @@ function ship(state, game, type, forecast, betaResult) {
       game.majors++;
     }
     log(state, 'patchGood', { name: game.name, type }, 'good');
+    award(state, 'gambler', !viaBeta && draft.risk >= LIMIT.gamblerRisk);
   }
   game.players = Math.round(game.players);
   game.lastReleaseDay = state.day;
@@ -336,6 +409,7 @@ export function rollback(state, gameId) {
   game.build++;
   state.stats.rollbacks++;
   log(state, 'rolledBack', { name: game.name });
+  award(state, 'rollback');
   return { ok: true };
 }
 
@@ -364,6 +438,9 @@ export function acceptOffer(state, offerId) {
   });
   log(state, 'sold', { name: game.name, amount: offer.amount, buyer: offer.buyer }, 'good');
   addCash(state, offer.amount);
+  award(state, 'firstSale');
+  award(state, 'flip', game.boughtFor !== undefined && offer.amount > game.boughtFor);
+  award(state, 'bigSale', offer.amount >= LIMIT.sale);
   return { ok: true, amount: offer.amount };
 }
 
@@ -375,9 +452,105 @@ export function rejectOffer(state, offerId) {
   return { ok: true };
 }
 
+// One try per offer. A yes only raises the offer, selling stays a separate decision.
+export function haggleOffer(state, offerId, percent) {
+  const offer = state.offers.find((o) => o.id === offerId);
+  if (!offer || state.bankrupt || state.day >= offer.expiresDay) return fail('expired');
+  if (offer.haggled || !Object.hasOwn(B.haggle.sell, percent)) return fail('haggled');
+  const outcome = F.haggleOutcome(offer.roll, B.haggle.sell[percent]);
+  const name = findGame(state, offer.gameId).name;
+  if (outcome === 'deal') offer.amount = F.cents(offer.amount * (1 + percent / 100));
+  if (outcome === 'gone') state.offers = state.offers.filter((o) => o !== offer);
+  else offer.haggled = outcome;
+  log(state, 'haggled', { name, outcome, buyer: offer.buyer, amount: offer.amount }, outcome === 'deal' ? 'good' : outcome === 'gone' ? 'bad' : 'info');
+  award(state, 'haggler', outcome === 'deal' && percent >= LIMIT.haggle);
+  return { ok: true, outcome };
+}
+
+// ---------- market place ----------
+
+const wholeBetween = (state, [min, max]) => min + Math.floor(nextRandom(state) * (max - min + 1));
+
+export function addListing(state) {
+  const M = B.market;
+  const used = new Set([...state.games, ...state.projects, ...state.listings.map((l) => l.game)].map((x) => x.name));
+  const names = RIVAL_GAMES.filter((n) => !used.has(n));
+  const sellers = RIVALS.filter((r) => !state.listings.some((l) => l.seller === r));
+  if (state.listings.length >= M.maxListings || !names.length) return null;
+  const genre = pick(state, Object.keys(B.genres));
+  const spread = B.build.variation;
+  const quality = F.clamp(F.baseQuality(wholeBetween(state, M.points[state.tier])) + between(state, -spread, spread), 1, 100);
+  const game = {
+    name: pick(state, names), genre, assistant: pick(state, Object.keys(ASSISTANTS)), quality,
+    reviews: F.clamp(quality + between(state, -M.reviewSpread, M.reviewSpread), 0, 100),
+    players: Math.round(Math.min(F.launchPlayers(quality, genre) * between(state, ...M.players), B.genres[genre].market)),
+    daysSinceMajor: wholeBetween(state, M.age), majors: wholeBetween(state, [0, 1]), mood: 0,
+  };
+  const markup = between(state, ...M.markup);
+  const listing = {
+    id: state.nextId++, seller: pick(state, sellers), game, markup, ask: F.askingPrice(game, markup),
+    roll: nextRandom(state), tried: false, expiresDay: state.day + wholeBetween(state, M.days),
+  };
+  if (F.dailyFinance(game.players, genre).net >= M.minNet) state.listings.push(listing);
+  return listing;
+}
+
+// Games on sale age like any other game, and their price follows.
+function updateMarket(state) {
+  for (const l of state.listings) {
+    agePlayers(state, l.game);
+    l.ask = F.askingPrice(l.game, l.markup);
+  }
+  state.listings = state.listings.filter((l) => state.day < l.expiresDay && F.dailyFinance(l.game.players, l.game.genre).net >= B.market.minNet);
+  if (state.stats.released && nextRandom(state) < B.market.chancePerDay) addListing(state);
+}
+
+export function bidBlock(state, listing, percent) {
+  if (percent !== 0 && (listing.tried || !Object.hasOwn(B.haggle.buy, percent))) return 'tried';
+  if (state.games.length >= B.tiers[state.tier].slots) return 'slots';
+  if (F.bidPrice(listing.ask, percent) > state.cash) return 'cash';
+  return null;
+}
+
+// percent 0 pays the asking price and always works. A lower bid can be made once per listing.
+export function bidOnListing(state, listingId, percent = 0) {
+  const listing = state.listings.find((l) => l.id === listingId);
+  if (!listing || state.bankrupt) return fail('missing');
+  const blocked = bidBlock(state, listing, percent);
+  if (blocked) return fail(blocked);
+  const outcome = percent === 0 ? 'deal' : F.haggleOutcome(listing.roll, B.haggle.buy[percent]);
+  const { name } = listing.game;
+  if (outcome === 'stays') {
+    listing.tried = true;
+    log(state, 'bidRefused', { name, seller: listing.seller });
+    return { ok: true, outcome };
+  }
+  state.listings = state.listings.filter((l) => l !== listing);
+  if (outcome === 'gone') {
+    log(state, 'bidGone', { name, seller: listing.seller }, 'bad');
+    return { ok: true, outcome };
+  }
+  const price = F.bidPrice(listing.ask, percent);
+  const game = {
+    ...listing.game, id: listing.id, build: 1, releasedDay: state.day, lastReleaseDay: state.day - B.updateRules.hypeRecoveryDays,
+    history: [], earned: 0, drafts: {}, beta: null, broken: null, lastReport: null, boughtFor: price, boughtFrom: listing.seller,
+  };
+  game.players = Math.round(game.players);
+  for (const type of Object.keys(B.updates)) game.drafts[type] = rollDraft(state, game, type);
+  state.games.push(game);
+  state.stats.bought = (state.stats.bought ?? 0) + 1;
+  addCash(state, -price);
+  log(state, 'bought', { name, price, seller: listing.seller }, 'good');
+  award(state, 'firstBuy');
+  award(state, 'fullHouse', state.games.length >= 5);
+  award(state, 'haggler', percent >= LIMIT.haggle);
+  return { ok: true, outcome, price, id: game.id };
+}
+
 const eligibleForOffer = (state) =>
   state.games.filter((g) => {
     const avg = F.averageProfit(g);
+    if (g.boughtFor !== undefined && state.day - g.releasedDay < B.market.resaleDays) return false;
     return avg !== null && avg > 0.5 && (!g.broken || g.broken.closed) && !state.offers.some((o) => o.gameId === g.id);
   });
 
@@ -396,12 +569,71 @@ export function createOffer(state, game) {
     id: state.nextId++, gameId: game.id, buyer: pick(state, BUYERS),
     amount: F.offerValue(F.averageProfit(game), F.trendOf(game), variation),
     createdDay: state.day, expiresDay: state.day + B.offers.expiresDays,
+    roll: nextRandom(state), haggled: null, // null | 'deal' | 'stays'
   };
   state.offers.push(offer);
   state.firstOfferMade = true;
   state.nextOfferDay = offer.expiresDay + B.offers.cooldownDays;
   log(state, 'offer', { name: game.name, amount: offer.amount, buyer: offer.buyer }, 'good');
   return offer;
+}
+
+// ---------- decision C: player groups ----------
+
+const lerpRange = ([a, b], x) => a + (b - a) * x;
+
+function maybeStartDilemma(state) {
+  const D = B.dilemma;
+  if (state.dilemma || state.day < state.nextDilemmaDay) return;
+  const games = state.games.filter((g) => !g.broken && state.day - g.releasedDay >= D.minGameDays && F.dailyFinance(g.players, g.genre).net > 1);
+  if (!games.length || nextRandom(state) >= D.chancePerDay + D.chancePerGame * games.length) return;
+  startDilemma(state, pick(state, games));
+}
+
+// Everything is rolled now, the compromise included, so waiting or reloading changes nothing.
+export function startDilemma(state, game) {
+  state.dilemma = {
+    id: state.nextId++, gameId: game.id, topic: pick(state, TOPICS), expiresDay: state.day + B.dilemma.expiresDays,
+    roll: { reviews: nextRandom(state), players: nextRandom(state), works: nextRandom(state) < B.dilemma.both.chance },
+  };
+  log(state, 'dilemma', { name: game.name, topic: state.dilemma.topic });
+  return state.dilemma;
+}
+
+export function resolveDilemma(state, dilemmaId, choice) {
+  const d = state.dilemma;
+  const D = B.dilemma;
+  if (!d || d.id !== dilemmaId || state.bankrupt || !['core', 'casual', 'both', 'ignore'].includes(choice)) return fail('missing');
+  const game = findGame(state, d.gameId);
+  if (choice === 'both' && !spend(state, D.both.points)) return fail('points');
+  const effect = choice === 'both' ? D.both[d.roll.works ? 'good' : 'bad'] : D[choice];
+  const before = { reviews: game.reviews, players: game.players };
+  game.reviews = F.clamp(game.reviews + lerpRange(effect.reviews, d.roll.reviews), 0, 100);
+  game.players = Math.round(game.players * (1 + lerpRange(effect.players, d.roll.players) / 100));
+  const result = { reviews: game.reviews - before.reviews, players: (game.players / before.players - 1) * 100 };
+  state.dilemma = null;
+  state.nextDilemmaDay = state.day + D.cooldownDays;
+  const outcome = choice === 'both' ? (d.roll.works ? 'bothGood' : 'bothBad') : choice;
+  log(state, 'dilemmaDone', { name: game.name, topic: d.topic, outcome, ...result }, outcome === 'bothBad' || outcome === 'ignore' ? 'bad' : 'good');
+  award(state, 'peacemaker', outcome === 'bothGood');
+  return { ok: true, outcome, ...result };
+}
+
+// ---------- genre in fashion ----------
+
+function updateFashion(state) {
+  const A = B.fashion;
+  if (state.fashion && state.day >= state.fashion.untilDay) {
+    log(state, 'fashionOver', { genre: state.fashion.genre });
+    state.lastFashion = state.fashion.genre;
+    state.fashion = null;
+    state.nextFashionDay = state.day + Math.round(between(state, ...A.pauseDays));
+  }
+  if (!state.fashion && state.day >= state.nextFashionDay) {
+    const genre = pick(state, Object.keys(B.genres).filter((g) => g !== state.lastFashion));
+    state.fashion = { genre, untilDay: state.day + A.days };
+    log(state, 'fashion', { genre, days: A.days, bonus: A.bonus }, 'good');
+  }
 }
 
 // ---------- the day ----------
@@ -435,6 +667,7 @@ export function tickDay(state, { away = false } = {}) {
     g.history.push({ day: state.day, net: F.cents(f.net), players: Math.round(g.players) });
     g.history = g.history.slice(-B.live.historyDays);
     if (!state.stats.best || g.earned > state.stats.best.earned) state.stats.best = { name: g.name, earned: g.earned };
+    award(state, 'bigCrowd', g.players >= LIMIT.crowd);
     agePlayers(state, g);
   }
   state.stats.earned = F.cents(state.stats.earned + income);
@@ -468,7 +701,12 @@ export function tickDay(state, { away = false } = {}) {
 
   if (away) {
     for (const o of state.offers) o.expiresDay++;
+    for (const l of state.listings) l.expiresDay++;
     state.nextOfferDay++;
+    if (state.dilemma) state.dilemma.expiresDay++;
+    if (state.fashion) state.fashion.untilDay++;
+    state.nextDilemmaDay++;
+    state.nextFashionDay++;
     return;
   }
 
@@ -478,6 +716,10 @@ export function tickDay(state, { away = false } = {}) {
   state.offers = state.offers.filter((o) => state.day < o.expiresDay);
   maybeCreateOffer(state);
   followSoldGames(state);
+  if (state.dilemma && state.day >= state.dilemma.expiresDay) resolveDilemma(state, state.dilemma.id, 'ignore');
+  maybeStartDilemma(state);
+  updateFashion(state);
+  updateMarket(state);
 
   if (state.cash < 0) {
     if (state.debtDaysLeft === null) {

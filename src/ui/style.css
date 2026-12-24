@@ -121,6 +121,44 @@ small { font-size: 14px; }
 .envelope .price { font-size: 24px; font-weight: 600; text-align: right; }
 .envelope .price span { display: block; font: 400 15px var(--sans); }
 
+/* news: a torn flyer from the players, a newspaper clipping */
+.news { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; align-items: start; }
+.flyer, .clipping { padding: 14px 18px; background: var(--paper); box-shadow: var(--shadow); }
+.flyer { display: grid; gap: 8px; justify-items: start; border-top: 10px solid var(--blue); }
+.clipping { background: #e9e6dc; }
+.clipping h3 { font-size: 23px; }
+.paper { padding-bottom: 3px; margin-bottom: 8px; border-bottom: 3px double var(--ink); font-weight: 600; }
+.promise { display: grid; gap: 4px; justify-items: start; margin-top: 10px; padding: 10px 12px; border: 2px dashed var(--ink); background: var(--paper); }
+.corkboard { padding: 16px; background: #c79a63; box-shadow: var(--shadow); }
+.corkboard .pairs dt { color: var(--ink); }
+.corkboard p { margin-top: 8px; }
+.hot { display: block; margin-top: 4px; }
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.cards .tier { grid-template-rows: auto 1fr auto auto; }
+.rows { display: grid; gap: 2px; margin: 6px 0; }
+.rows div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; border-bottom: 1px solid var(--rule); }
+.rows dd { font-size: 16px; font-weight: 600; }
+.sides .core, .sides .casual { display: grid; align-content: space-between; }
+.half { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.ledger .btn { justify-self: start; }
+.trophies { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.trophies li { display: grid; gap: 2px; align-content: start; padding: 10px 12px; border: 1px dashed var(--ink-2); color: var(--ink-2); font-size: 15px; }
+.trophies li strong { font-size: 17px; }
+.trophies li.won { border: 2px solid var(--ink); background: #fff6d1; color: var(--ink); }
+
+/* market place: small ads cut from a newspaper */
+.ads { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 16px; align-items: stretch; margin-top: 10px; }
+.ad { display: grid; gap: 8px; align-content: start; grid-template-rows: auto auto auto 1fr auto; padding: 12px 14px 14px; background: #e9e6dc; box-shadow: var(--shadow); }
+.ad .aside { color: var(--ink-2); }
+.ad h3 { overflow-wrap: anywhere; }
+.picture { height: 76px; overflow: hidden; }
+.picture .cover { display: block; width: 100%; height: 100%; }
+.ad-sheet { border-top: 14px solid #b9b3a0; }
+.lead { display: grid; grid-template-columns: 90px 1fr; gap: 14px; align-items: center; }
+.bids { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 8px; }
+.bids p { margin-top: 4px; font-size: 15px; }
+.sound h2 { margin-bottom: 8px; color: var(--on-mat); }
+
 /* projects: squared notepads */
 .pads { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; }
 .pad {
@@ -161,7 +199,7 @@ small { font-size: 14px; }
 figcaption { color: var(--ink-2); font-size: 14px; }
 .pairs.three { justify-content: space-between; gap: 4px 12px; }
 details { margin-top: 8px; border-top: 1px solid var(--rule); }
-summary { padding: 11px 0; cursor: pointer; font-size: 15px; }
+summary { padding: 12px 0; cursor: pointer; font-size: 15px; }
 details table { width: 100%; margin-bottom: 8px; border-collapse: collapse; }
 details th { text-align: left; font-weight: 400; }
 details th small { display: block; color: var(--ink-2); }
@@ -287,7 +325,7 @@ fieldset { border: 0; min-width: 0; }
   .figure dt { font-size: 13px; }
   .figure dd { font-size: 15px; }
   .clock { width: 100%; }
-  .date { flex: 1; }
+  .date { flex: 1; min-width: 60px; margin-right: 0; }
   #desk { padding: 16px 12px 88px; gap: 24px; }
   .envelope { grid-template-columns: 1fr auto; padding: 14px; }
   .envelope > div { grid-column: 1 / -1; padding-left: 34px; }
@@ -298,7 +336,7 @@ fieldset { border: 0; min-width: 0; }
   .big { font-size: 22px; }
   .trend { font-size: 17px; line-height: 1.57; }
   .sheet { padding: 18px 14px; }
-  .choices, .choices.three, .sides, .options, .tiers { grid-template-columns: minmax(0, 1fr); }
+  .bids, .cards, .trophies, .choices, .choices.three, .sides, .options, .tiers { grid-template-columns: minmax(0, 1fr); }
   .sides section + section { border-left: 0; border-top: 2px solid var(--ink); }
 }
 @media (prefers-reduced-motion: reduce) {

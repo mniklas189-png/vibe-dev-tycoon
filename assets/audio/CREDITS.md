@@ -1,0 +1,19 @@
+# Song und Soundeffekte
+
+Alle Aufnahmen stammen von Freesound und stehen unter Creative Commons 0 (gemeinfrei).
+Eine Nennung ist nicht vorgeschrieben, wir machen sie trotzdem gern.
+Die Dateien wurden zugeschnitten, in der Lautstärke angeglichen und als MP3 gespeichert.
+
+| Datei | Original | Von |
+| --- | --- | --- |
+| `song.mp3` | [Lo-Fi Piano Loop D](https://freesound.org/people/holizna/sounds/866742/) und [Lo-Fi Piano Loop B](https://freesound.org/people/holizna/sounds/866741/), ineinander überblendet | holizna |
+| `stamp.mp3` | [traditional stamp](https://freesound.org/people/I.fekry/sounds/470710/) | I.fekry |
+| `tear.mp3` | [Paper Ripping](https://freesound.org/people/EminYILDIRIM/sounds/535361/) | EminYILDIRIM |
+| `till.mp3` | [Cash Register Fake](https://freesound.org/people/CapsLok/sounds/184438/) | CapsLok |
+| `cash.mp3` | [Cha Ching](https://freesound.org/people/deleted_user_96253/sounds/351304/) | deleted_user_96253 |
+| `bell.mp3` | [service bell ring](https://freesound.org/people/AlaskaRobotics/sounds/221515/) | AlaskaRobotics |
+| `ding.mp3` | [ding 3](https://freesound.org/people/organicmanpl/sounds/149268/) | organicmanpl |
+| `click.mp3` | [Mouse Click Sound](https://freesound.org/people/Pixeliota/sounds/678248/) | Pixeliota |
+| `write.mp3` | [Scribble](https://freesound.org/people/Tomoyo%20Ichijouji/sounds/211247/) | Tomoyo Ichijouji |
+| `coin.mp3` | [Coin dropping](https://freesound.org/people/Jace/sounds/17502/) | Jace |
+| `paper.mp3` | [Paper Flutter](https://freesound.org/people/mickdow/sounds/320913/) | mickdow |

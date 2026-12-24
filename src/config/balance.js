@@ -12,8 +12,8 @@ export const BALANCE = {
   tiers: {
     free: { maxPoints: 10, pointsPerDay: 4, costPerDay: 0, setupFee: 0, slots: 2, buildRate: 2 },
     plus: { maxPoints: 20, pointsPerDay: 8, costPerDay: 15, setupFee: 500, slots: 3, buildRate: 3 },
-    pro: { maxPoints: 40, pointsPerDay: 18, costPerDay: 45, setupFee: 2000, slots: 5, buildRate: 5 },
-    studio: { maxPoints: 100, pointsPerDay: 50, costPerDay: 150, setupFee: 8000, slots: 8, buildRate: 10 },
+    pro: { maxPoints: 40, pointsPerDay: 18, costPerDay: 60, setupFee: 2000, slots: 5, buildRate: 5 },
+    studio: { maxPoints: 100, pointsPerDay: 50, costPerDay: 230, setupFee: 8000, slots: 8, buildRate: 10 },
   },
   tierOrder: ['free', 'plus', 'pro', 'studio'],
 
@@ -95,8 +95,45 @@ export const BALANCE = {
     firstOfferDay: 16, // earliest day for the first scheduled offer
     chancePerDay: 0.07, chancePerGame: 0.04, cooldownDays: 2, maxOpen: 2,
   },
+  // Haggling [+]: one try per deal. Key = percent asked above an offer or bid below an asking price,
+  // works = chance of a yes, leaves = chance the other side walks away. Otherwise the old price stands.
+  haggle: {
+    sell: { 10: { works: 0.7, leaves: 0.1 }, 20: { works: 0.45, leaves: 0.3 }, 35: { works: 0.22, leaves: 0.55 } },
+    buy: { 10: { works: 0.7, leaves: 0.1 }, 20: { works: 0.42, leaves: 0.3 }, 35: { works: 0.15, leaves: 0.6 } },
+  },
+
+  // Market place [+]: games of other studios (bots). They know what a game should still earn.
+  market: {
+    maxListings: 3, chancePerDay: 0.35, days: [5, 9],
+    markup: [-0.3, 0.3], // asking price against what the game should still earn, fixed per listing
+    points: { free: [10, 24], plus: [14, 40], pro: [20, 56], studio: [28, 60] }, // size of the games on sale
+    players: [0.6, 1.3], reviewSpread: 12, age: [0, 5], minNet: 1.5,
+    resaleDays: 10, // nobody makes an offer for a freshly bought game
+  },
+
   projection: { driftSpread: 1.5, maxDays: 90 },
   afterSale: { reportDays: [4, 11, 22] },
+
+  // Devlog promises [+]: extra work of unknown size against wishlists.
+  // cost = points until the feature works (rolled per project), wish = more launch players in percent
+  promises: {
+    small: { cost: [2, 7], wish: 20, cutReviews: 6, trustKept: 4, trustCut: 10 },
+    medium: { cost: [6, 18], wish: 40, cutReviews: 11, trustKept: 8, trustCut: 18 },
+    big: { cost: [14, 40], wish: 65, cutReviews: 18, trustKept: 14, trustCut: 30 },
+  },
+  trust: { start: 60, neutral: 60, minFactor: 0.25, maxFactor: 1.4 }, // wishlists scale with trust / neutral
+
+  // Player groups [+]: two groups want opposite things from the same game.
+  dilemma: {
+    core: { reviews: [7, 13], players: [-8, -4] },
+    casual: { reviews: [-12, -6], players: [8, 16] },
+    both: { points: 3, chance: 0.55, good: { reviews: [3, 6], players: [5, 10] }, bad: { reviews: [-6, -3], players: [-10, -5] } },
+    ignore: { reviews: [-4, -2], players: [0, 0] },
+    firstDay: 12, chancePerDay: 0.06, chancePerGame: 0.02, cooldownDays: 4, expiresDays: 4, minGameDays: 4,
+  },
+
+  // Genre in fashion [+]: more launch players while it lasts.
+  fashion: { bonus: 30, firstDay: 7, days: 9, pauseDays: [4, 10] },
 
   debt: { graceDays: 3 },
   offline: { maxDays: 20 },
@@ -109,4 +146,9 @@ export const REGRESSIONS = {
   content: { controller: 1, achievements: 0.75, physics: 1, memory: 1.2, translation: 0.8, shop: 1.25 },
   major: { savegames: 1.3, controller: 0.9, multiplayer: 1.1, framerate: 1, tutorial: 0.8, physics: 1 },
 };
+// What the two groups argue about. The texts live in i18n.
+export const TOPICS = ['movement', 'difficulty', 'weapon', 'skip', 'grind', 'interface', 'timer'];
+export const TROPHIES = ['firstRelease', 'allGenres', 'fullHouse', 'bigCrowd', 'firstSale', 'bigSale', 'gambler', 'missedBug',
+  'rollback', 'keptBig', 'cutPromise', 'peacemaker', 'comeback', 'haggler', 'firstBuy', 'flip', 'fortune'];
+export const TROPHY_LIMITS = { crowd: 500, sale: 1000, gamblerRisk: 0.45, fortune: 100000, haggle: 20 };
 export const BUYERS = ['kaufrausch', 'onkel', 'pixelgrab', 'hedge', 'rentner'];

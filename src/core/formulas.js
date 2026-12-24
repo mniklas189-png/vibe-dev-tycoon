@@ -15,6 +15,19 @@ export function qualityRange(points) {
 export const launchPlayers = (quality, genre) =>
   Math.round(quality * B.live.playersPerQuality * B.genres[genre].audience);
 
+// Wishlist players in percent that a promise would bring at the current trust.
+export const wishlist = (size, trust) => {
+  const T = B.trust;
+  return Math.round(B.promises[size].wish * clamp(trust / T.neutral, T.minFactor, T.maxFactor));
+};
+// Chance that the next point finishes the promised feature. Every size in the range is equally likely.
+export function finishChance(size, spent) {
+  const [min, max] = B.promises[size].cost;
+  return spent + 1 < min ? 0 : 1 / (max - spent);
+}
+export const launchBonus = (state, project) =>
+  (project.promise?.ready ? project.promise.wish : 0) + (state.fashion?.genre === project.genre ? B.fashion.bonus : 0);
+
 export const buildRate = (tier, assistant) => B.tiers[tier].buildRate * ASSISTANTS[assistant].buildSpeed;
 
 export function dailyFinance(players, genre) {
@@ -73,6 +86,12 @@ export function averageProfit(game) {
 export const offerFactor = (trend) =>
   clamp(B.offers.base + B.offers.perTrend * trend, B.offers.minFactor, B.offers.maxFactor);
 export const offerValue = (avgProfit, trend, variation = 0) => cents(avgProfit * offerFactor(trend) * (1 + variation));
+
+// What one stored roll means for a haggling attempt with the given chances.
+export const haggleOutcome = (roll, { works, leaves }) => (roll < works ? 'deal' : roll >= 1 - leaves ? 'gone' : 'stays');
+// Other studios know what their game should still earn and ask for that, more or less.
+export const askingPrice = (game, markup) => cents(holdValue(game).total * (1 + markup));
+export const bidPrice = (ask, percent) => cents(ask * (1 - percent / 100));
 
 export const freelancePay = (jobsToday) => B.freelance.pay[Math.min(jobsToday, B.freelance.pay.length - 1)];
 

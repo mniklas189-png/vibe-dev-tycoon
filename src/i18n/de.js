@@ -22,6 +22,7 @@ export const fmt = {
   signed: (v) => (v > 0.05 ? '+' : '') + fmt.dec(v),
   percent: (v) => `${fmt.int(v * 100)}\u00a0%`,
   trend: (v) => `${fmt.signed(v)} % pro Tag`,
+  span: ([a, b], unit = '') => [a, b].map((v) => `${v > 0 ? '+' : ''}${fmt.int(v)}`).join(' bis ') + unit,
   range: ([a, b], sign = '') => `${sign}${fmt.int(a)} bis ${sign}${fmt.int(b)}`,
   days: (n) => (n === 1 ? '1 Tag' : `${whole.format(n)} Tage`),
   pts: (n) => (n === 1 ? '1 Punkt' : `${fmt.points(n)} Punkte`),
@@ -70,10 +71,76 @@ const buyers = {
   hedge: 'Heckenschnitt Capital', rentner: 'Zwei Rentner mit Bitcoin',
 };
 
+const promises = {
+  small: { name: 'Fotomodus', blurb: 'Klingt nach einem Nachmittag. Klingt immer danach.' },
+  medium: { name: 'Koop-Modus', blurb: '„Ist doch nur ein zweiter Spieler.“' },
+  big: { name: 'Offene Welt', blurb: 'Du hast das wirklich in den Devlog geschrieben.' },
+};
+
+// core and casual: who they are and what they want
+const topics = {
+  movement: { title: 'Steuerung', core: ['Speedrunner', 'Präzise Sprünge. Kein Pixel Gnade.'], casual: ['Gelegenheitsspieler', 'Mehr Checkpoints. Wir haben auch Kinder.'] },
+  difficulty: { title: 'Schwierigkeit', core: ['Hartgesottene', 'Der Endboss ist zu nett. Er hat sich entschuldigt.'], casual: ['Feierabendspieler', 'Der Endboss soll sich weiter entschuldigen.'] },
+  weapon: { title: 'Lieblingswaffe', core: ['Turnierspieler', 'Der Löffel ist zu stark. Bitte abschwächen.'], casual: ['Löffel-Fans', 'Finger weg vom Löffel.'] },
+  skip: { title: 'Zwischensequenzen', core: ['Dialogleser', 'Wer überspringt, hat das Spiel nicht verdient.'], casual: ['Ungeduldige', 'Überspringen-Knopf. Jetzt. Nein, jetzt.'] },
+  grind: { title: 'Sammelei', core: ['Sammler', '400 Pilze sind angemessen. 500 wären besser.'], casual: ['Berufstätige', 'Niemand hat Zeit für 400 Pilze.'] },
+  interface: { title: 'Menüs', core: ['Statistik-Freunde', 'Zeigt uns alle 60 Werte. Gleichzeitig.'], casual: ['Neulinge', 'Ein Knopf, auf dem „Spielen“ steht. Bitte.'] },
+  timer: { title: 'Zeitlimit', core: ['Rekordjäger', 'Ohne Zeitlimit ist das ein Bildschirmschoner.'], casual: ['Entdecker', 'Wir wollten uns nur die Blumen ansehen.'] },
+};
+
+const trophies = {
+  firstRelease: ['Es lebt', 'Erstes Spiel veröffentlicht.'],
+  allGenres: ['Kann ja jeder', 'In allen vier Genres veröffentlicht.'],
+  fullHouse: ['Volles Regal', 'Fünf Spiele gleichzeitig live.'],
+  bigCrowd: ['Der Server schwitzt', '500 Spieler in einem Spiel.'],
+  firstSale: ['Loslassen', 'Erstes Spiel verkauft.'],
+  bigSale: ['Notartermin', 'Ein Spiel für mindestens 1.000 $ verkauft.'],
+  gambler: ['Läuft bei mir', 'Update mit mindestens 45 % Risiko direkt veröffentlicht. Es hielt.'],
+  missedBug: ['Tester des Monats', 'Die Beta fand nichts. Die Spieler schon.'],
+  rollback: ['War nie passiert', 'Erster Rollback.'],
+  keptBig: ['Tatsächlich offen', 'Eine offene Welt versprochen und geliefert.'],
+  cutPromise: ['Kommt per Patch', 'Ein Versprechen gestrichen.'],
+  peacemaker: ['Forenfrieden', 'Beiden Spielergruppen etwas recht gemacht.'],
+  comeback: ['Dispo-Held', 'Aus dem Minus zurückgekommen.'],
+  haggler: ['Basarmeister', 'Mindestens 20 % herausgehandelt.'],
+  firstBuy: ['Gebraucht wie neu', 'Erstes Spiel auf dem Marktplatz gekauft.'],
+  flip: ['Durchlauferhitzer', 'Ein gekauftes Spiel mit Gewinn weiterverkauft.'],
+  fortune: ['Ein Vermögen', '100.000 $ in der Kasse.'],
+};
+
 export const t = {
   locale: 'de',
   title: 'Vibe Dev Tycoon',
-  genres, tiers, updates, regressions, broken, buyers,
+  genres, tiers, updates, regressions, broken, buyers, promises, topics, trophies,
+
+  fashion: {
+    paper: 'Branchenblatt', title: (g) => `${g} ist angesagt`,
+    text: (bonus) => `Wer jetzt so etwas veröffentlicht, startet mit +${bonus}\u00a0% Spielern.`,
+    tag: (bonus) => `Angesagt: +${bonus}\u00a0% zum Start`, project: (bonus, d) => `Trifft den Trend: +${bonus}\u00a0% Spieler beim Release, noch ${fmt.days(d)}.`,
+  },
+
+  promise: {
+    make: 'Im Devlog versprechen', title: (name) => `Devlog zu „${name}“`,
+    intro: 'Ein Versprechen bringt Wunschlisten, also mehr Spieler zum Start. Den Aufwand kennt man erst, wenn es fertig ist.',
+    cost: 'Aufwand', costValue: ([a, b]) => `${a} bis ${b} Punkte`, wish: 'Wunschlisten', wishValue: (w) => `+${w}\u00a0% Spieler`,
+    cut: 'Falls gestrichen', cutValue: (r) => `−${r} Reviews`, choose: (n) => `${n} versprechen`,
+    trust: (v) => `Vertrauen der Community: ${fmt.int(v)}/100. Gehaltene Versprechen bringen mehr Wunschlisten, gestrichene weniger.`,
+    status: (n) => `Versprochen: ${n}`, spent: (n, [a, b]) => `${fmt.pts(n)} investiert, Schätzung ${a} bis ${b}`,
+    chance: (c) => (c > 0 ? `Nächster Punkt macht es fertig: ${fmt.percent(c)}` : 'Mit dem nächsten Punkt ist es sicher noch nicht fertig.'),
+    work: '+1 Punkt ins Feature', ready: (w) => `Fertig! +${w}\u00a0% Spieler zum Start.`,
+    cutTitle: (n) => `${n} streichen?`, cutText: (name, r, tr, w) => `„${name}“ kommt dann ohne das versprochene Feature raus: −${r} Reviews, −${tr} Vertrauen und keine +${w}\u00a0% Spieler.`,
+    cutYes: 'Streichen und veröffentlichen', cutNo: 'Weiterbauen', discard: (tr) => `Im Devlog steht noch ein Versprechen. Verwerfen kostet ${tr} Vertrauen.`,
+  },
+
+  dilemma: {
+    title: (topic, name) => `${topic}: Streit um „${name}“`, open: 'Beide anhören', card: (a, b) => `${a} gegen ${b}`,
+    intro: 'Beides geht nicht. Jedenfalls nicht umsonst.', reviews: 'Reviews', players: 'Spieler',
+    side: (who) => `Auf ${who} hören`, both: 'Kompromiss versuchen', bothCost: (p, c) => `${fmt.pts(p)}, klappt zu ${fmt.percent(c)}`,
+    good: 'Klappt', bad: 'Klappt nicht', ignore: 'Aussitzen', ignoreText: 'Passiert auch, wenn du die Frist verstreichen lässt.',
+    trend: 'Reviews wirken jeden Tag auf den Trend, Spieler sofort auf die Einnahmen.', later: 'Später entscheiden',
+  },
+
+  board: { title: 'Pinnwand', trust: 'Vertrauen', trophies: 'Erfolge', count: (n, max) => `${n} von ${max}`, open: 'Erfolge ansehen', locked: 'Noch offen', day: (d) => `Tag ${fmt.int(d)}`, latest: (n) => `Zuletzt: ${n}` },
 
   assistant: (a) => `Baut ${a.buildSpeed === 1 ? 'in Ruhe' : `${fmt.factor(a.buildSpeed)}-mal so schnell`}, Bug-Risiko ${a.risk < 1 ? '−' : '+'}${fmt.int(Math.abs(1 - a.risk) * 100)} %`,
 
@@ -81,6 +148,7 @@ export const t = {
     cash: 'Kasse', income: 'Einnahmen/Tag', costs: 'Kosten/Tag', net: 'Netto/Tag',
     day: (d) => `Tag ${fmt.int(d)}`, pause: 'Pause', play: 'Weiter', speed: (n) => `${n}×`,
     controls: 'Zeit steuern', speedLabel: (n) => `Geschwindigkeit ${n}-fach`, dayProgress: 'Fortschritt des Tages',
+    sound: 'Ton', soundLabel: 'Musik und Effekte',
     waiting: 'Uhr wartet', running: 'Uhr läuft', paused: 'Pausiert',
   },
 
@@ -96,6 +164,8 @@ export const t = {
     allBuilt: 'Alles verbaut. Veröffentlichen, oder noch Punkte nachlegen und später besser rauskommen.',
     update: 'Jedes Spiel altert: Der Trend sinkt täglich. Ein Major-Update setzt das zurück, wenn es heil ankommt.',
     offer: 'Ein Kaufangebot! Es verfällt nach 3 Tagen. Beim Öffnen hält die Uhr an.',
+    dilemma: 'Zwei Spielergruppen wollen das Gegenteil voneinander. Antworte, bevor sie es im Forum klären.',
+    promise: 'Neu im Kopf: Du kannst im Devlog ein Feature versprechen. Bringt Spieler, kostet Punkte und vielleicht deinen Ruf.',
     beta: 'Eine Beta ist fertig. Schau nach, was sie gefunden hat.',
     fullPoints: 'Deine KI-Karte ist voll, neue Punkte verfallen. Ausgeben: bauen, updaten oder ein Freelance-Job.',
     plus: (cost) => `Plus ist jetzt drin. Es kostet dann aber jeden Tag ${fmt.money(cost)}, auch an schlechten.`,
@@ -164,6 +234,28 @@ export const t = {
     left: (d) => (d < 1 ? `noch ${fmt.dec(Math.max(0.1, d))} Tage` : `noch ${fmt.dec(d)} Tage`),
   },
 
+  haggle: {
+    title: 'Verhandeln', more: (p, amount) => `${p}\u00a0% mehr: ${fmt.money(amount)}`, less: (p, amount) => `${p}\u00a0% weniger: ${fmt.money(amount)}`,
+    odds: (works, leaves) => `klappt zu ${fmt.percent(works)}, springt ab zu ${fmt.percent(leaves)}`,
+    sell: 'Ein Versuch pro Angebot. Sagt der Käufer nur Nein, gilt der alte Preis weiter. Springt er ab, behältst du das Spiel.',
+    buy: 'Ein Versuch pro Anzeige. Bei einem einfachen Nein bleibt der volle Preis.',
+    deal: 'Der Käufer hat geschluckt und zugestimmt. Das ist der neue Preis.', stays: 'Der Käufer bleibt bei seinem Preis. Letztes Wort.',
+    refused: 'Dein Gebot wurde abgelehnt. Jetzt zählt nur noch der volle Preis.',
+    goneBuyer: 'Der Käufer ist aufgestanden und gegangen.', goneSeller: 'Anzeige gelöscht. Das war wohl zu wenig.',
+  },
+
+  market: {
+    title: 'Marktplatz', closed: 'Öffnet nach deinem ersten Release.', empty: 'Gerade nichts im Angebot. Morgen vielleicht.',
+    intro: 'Spiele anderer Studios. Kaufen kostet Geld statt Punkte.', seller: (s) => `von ${s}`, open: 'Ansehen und bieten', perDay: 'Gewinn/Tag', trend: 'Trend', ask: 'Preis',
+    dialog: (name) => `„${name}“ kaufen?`, from: (s) => `${s} schreibt:`, letter: 'Privatverkauf, keine Rücknahme, keine Garantie. Bugs sind Charakter.',
+    price: 'Verlangt werden', projection: 'Schätzung: Gewinn, solange du es behältst', facts: 'Das bekommst du', age: 'Seit dem letzten großen Update', assistant: 'Gebaut mit',
+    resale: (d) => `Kaufangebote für ein gekauftes Spiel kommen frühestens nach ${fmt.days(d)}.`,
+    buy: (amount) => `Für ${fmt.money(amount)} kaufen`, blocked: { slots: 'Kein Live-Platz frei. Verkaufe ein Spiel, stell eins ein oder wechsle den Tarif.', cash: 'Dafür reicht die Kasse nicht.' },
+    tag: 'Gekauft', later: 'Schließen',
+  },
+
+  sound: { title: 'Ton', music: 'Musik', effects: 'Effekte', state: (on) => (on ? 'an' : 'aus') },
+
   log: { title: 'Logbuch', empty: 'Noch ist nichts passiert. Genieß es.', day: (d) => `Tag ${fmt.int(d)}` },
 
   tour: {
@@ -175,7 +267,7 @@ export const t = {
       points: { title: 'KI-Punkte', text: (n) => `Damit baust du Spiele und Updates. Jeden Tag kommen ${n.perDay} dazu, bis die Karte voll ist. Geht das Geld aus, bringt ein Freelance-Job immer ein paar Dollar.` },
       patch: { title: 'Veröffentlichen oder testen?', text: () => 'Spiele altern. Updates halten sie am Leben, können aber etwas kaputt machen. Du siehst vorher, was, und wie wahrscheinlich.',
         options: (n) => [['Direkt veröffentlichen', 'Voller Hype, volles Risiko.'], ['Erst eine Beta', `Kostet ${fmt.pts(n.betaPoints)}, ${fmt.days(n.betaDays)} und Hype. Findet die meisten Fehler, nicht alle.`]] },
-      sell: { title: 'Verkaufen oder behalten?', text: () => 'Ab und zu will jemand eines deiner Spiele kaufen. Dann zählen der Trend und deine Nerven.',
+      sell: { title: 'Verkaufen oder behalten?', text: () => 'Ab und zu will jemand eines deiner Spiele kaufen. Dann zählen der Trend und deine Nerven. Verhandeln geht auch, und auf dem Marktplatz verkaufen andere Studios ihre Spiele.',
         options: () => [['Verkaufen', 'Geld sofort, Platz frei, Spiel für immer weg.'], ['Behalten', 'Vielleicht mehr Geld. Vielleicht auch nicht.']] },
       start: { title: 'Hier geht es los', text: (n) => `Plane Punkte ein, warte, bis mindestens ${n.minPoints} verbaut sind, und veröffentliche. Wenn du etwas liest oder entscheidest, hält die Uhr an.` },
     },
@@ -298,6 +390,23 @@ export const t = {
     debt: (p) => `Kasse im Minus. ${fmt.days(p.days)} Zeit.`,
     debtCleared: () => 'Kasse wieder im Plus. Die Bank tut, als wäre nichts gewesen.',
     bankrupt: () => 'Das Studio ist pleite.',
+    trophy: (p) => `Erfolg: ${trophies[p.id][0]}. ${trophies[p.id][1]}`,
+    haggled: (p) => ({ deal: `${buyers[p.buyer]} zahlt jetzt ${fmt.money(p.amount)} für „${p.name}“.`, stays: `${buyers[p.buyer]} zahlt für „${p.name}“ keinen Cent mehr.`, gone: `${buyers[p.buyer]} will „${p.name}“ nicht mehr. Zu teuer.` })[p.outcome],
+    bought: (p) => `„${p.name}“ für ${fmt.money(p.price)} von ${p.seller} gekauft.`,
+    bidRefused: (p) => `${p.seller} lehnt dein Gebot für „${p.name}“ ab.`,
+    bidGone: (p) => `${p.seller} verkauft „${p.name}“ lieber jemand anderem.`,
+    promised: (p) => `Devlog: „${p.name}“ bekommt „${promises[p.size].name}“. Steht jetzt im Internet.`,
+    promiseReady: (p) => `„${promises[p.size].name}“ für „${p.name}“ ist fertig, nach ${fmt.pts(p.spent)}.`,
+    promiseKept: (p) => `Versprechen gehalten: +${p.wish}\u00a0% Spieler für „${p.name}“. Vertrauen jetzt ${fmt.int(p.trust)}.`,
+    promiseCut: (p) => `„${promises[p.size].name}“ für „${p.name}“ gestrichen. Vertrauen jetzt ${fmt.int(p.trust)}.`,
+    fashion: (p) => `${genres[p.genre].name} ist ${fmt.days(p.days)} lang angesagt: +${p.bonus}\u00a0% Spieler zum Start.`,
+    fashionOver: (p) => `${genres[p.genre].name} ist wieder so angesagt wie Faxgeräte.`,
+    dilemma: (p) => `Streit um „${p.name}“: ${topics[p.topic].core[0]} gegen ${topics[p.topic].casual[0]}.`,
+    dilemmaDone(p) {
+      const who = topics[p.topic];
+      const text = { core: `${who.core[0]} jubeln über „${p.name}“.`, casual: `${who.casual[0]} jubeln über „${p.name}“.`, bothGood: `Kompromiss für „${p.name}“ hält. Alle leicht unzufrieden, also perfekt.`, bothBad: `Der Kompromiss für „${p.name}“ ärgert beide Seiten.`, ignore: `Streit um „${p.name}“ ausgesessen.` }[p.outcome];
+      return `${text} Reviews ${fmt.signed(p.reviews)}, Spieler ${fmt.signed(p.players)}\u00a0%.`;
+    },
     goal: (p) => `Ziel erreicht: ${fmt.money(p.amount)}. ${['Die Miete steht.', 'Vierstellig. Mama ist beruhigt.', 'Das ist jetzt offiziell ein Studio.', 'Jemand hat „Imperium“ gesagt.', 'Ein Vermögen. Das war der Plan.'][p.index] ?? ''}`,
   },
 };

@@ -44,7 +44,10 @@ test('offline: capped at 20 days, same formulas as online', () => {
   const s = running();
   s.cash = 1000;
   const online = structuredClone(s);
-  online.nextOfferDay = 9999;
+  online.fashion = null;
+  online.listings = [];
+  online.stats.released = 0; // keeps the market place, and its rolls, closed
+  online.nextOfferDay = online.nextFashionDay = online.nextDilemmaDay = 9999; // nothing new happens while away
   const r = E.catchUp(s, 500);
   assert.equal(r.days, B.offline.maxDays);
   assert.equal(r.stopped, 'cap');

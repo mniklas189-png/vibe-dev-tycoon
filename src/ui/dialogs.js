@@ -1,9 +1,10 @@
 // HTML for every dialog. Like desk.js: reads state, never changes it.
-import { BALANCE as B } from '../config/balance.js';
+import { BALANCE as B, TROPHIES } from '../config/balance.js';
 import { ASSISTANTS } from '../config/assistants.js';
 import * as F from '../core/formulas.js';
-import { budget, betaForecast } from '../core/engine.js';
+import { budget, betaForecast, bidBlock } from '../core/engine.js';
 import { t, fmt, esc } from './text.js';
+import { cover } from './art.js';
 
 const btn = (action, label, { id = '', cls = '', disabled = false } = {}) =>
   `<button type="button" class="btn ${cls}" data-action="${action}" data-id="${id}"${disabled ? ' disabled' : ''}>${label}</button>`;
@@ -54,7 +55,7 @@ const views = {
       <label class="field"><span>${N.name}</span><span class="with-button"><input name="name" type="text" maxlength="28" autocomplete="off" value="${esc(d.name)}">${btn('suggest', N.suggest)}</span></label>
       ${d.error ? `<p class="error" role="alert">${N.nameMissing}</p>` : ''}
       <fieldset><legend>${N.genre}</legend><div class="choices">${Object.entries(B.genres).map(([id, g]) => `
-        <label class="choice"><input type="radio" name="genre" value="${id}"${d.genre === id ? ' checked' : ''}><span><strong>${t.genres[id].name}</strong>${t.genres[id].blurb}
+        <label class="choice"><input type="radio" name="genre" value="${id}"${d.genre === id ? ' checked' : ''}><span><strong>${t.genres[id].name}</strong>${t.genres[id].blurb}${state.fashion?.genre === id ? `<b class="hot">${t.fashion.tag(B.fashion.bonus)}</b>` : ''}
           <small>${N.facts.audience} ${factor(g.audience)}, ${N.facts.income} ${factor(g.income)}, ${N.facts.decline} ${factor(g.decline)}</small></span></label>`).join('')}</div></fieldset>
       <fieldset><legend>${N.assistant}</legend><div class="choices">${Object.values(ASSISTANTS).map((a) => `
         <label class="choice"><input type="radio" name="assistant" value="${a.id}"${d.assistant === a.id ? ' checked' : ''}><span><strong>${esc(a.name)}</strong>${t.assistant(a)}</span></label>`).join('')}</div></fieldset>
@@ -62,6 +63,53 @@ const views = {
       <dl class="pairs">${row(N.quality, range)}</dl>
       <p class="aside">${d.points < B.build.minPoints ? N.tooFew(fmt.pts(B.build.minPoints)) : N.duration(days)}</p>
       <div class="actions"><button type="submit" class="btn primary">${N.submit}</button>${btn('close', t.system.cancel, { cls: 'quiet' })}</div></form>`;
+  },
+
+  promise(state, d) {
+    const p = state.projects.find((x) => x.id === d.projectId);
+    if (!p || p.promise) return null;
+    const M = t.promise;
+    return `<div class="sheet pad-sheet">${title(M.title(esc(p.name)))}<p>${M.intro}</p><div class="cards">${Object.entries(B.promises).map(([size, x]) => `
+      <section class="tier"><h3>${t.promises[size].name}</h3><p>${t.promises[size].blurb}</p>
+      <dl class="rows">${row(M.wish, M.wishValue(F.wishlist(size, state.trust)))}${row(M.cost, M.costValue(x.cost))}${row(M.cut, M.cutValue(x.cutReviews))}</dl>
+      ${btn('promise', M.choose(t.promises[size].name), { id: size })}</section>`).join('')}</div>
+      <p class="aside">${M.trust(state.trust)}</p><div class="actions">${btn('close', t.system.cancel, { cls: 'quiet' })}</div></div>`;
+  },
+
+  cut(state, d) {
+    const p = state.projects.find((x) => x.id === d.projectId);
+    if (!p?.promise) return null;
+    const x = B.promises[p.promise.size];
+    const M = t.promise;
+    return `<div class="sheet">${title(M.cutTitle(t.promises[p.promise.size].name))}<p>${M.cutText(esc(p.name), x.cutReviews, x.trustCut, p.promise.wish)}</p>
+      <p>${M.chance(F.finishChance(p.promise.size, p.promise.spent))}</p><div class="actions">${btn('cut-yes', M.cutYes, { id: p.id })}${btn('close', M.cutNo)}</div></div>`;
+  },
+
+  dilemma(state, d) {
+    const x = state.dilemma;
+    if (!x || x.id !== d.dilemmaId) return null;
+    const g = findGame(state, x.gameId);
+    const D = t.dilemma;
+    const T = t.topics[x.topic];
+    const effect = (e) => `<dl class="rows">${row(D.reviews, fmt.span(e.reviews))}${row(D.players, fmt.span(e.players, '\u00a0%'))}</dl>`;
+    const { both } = B.dilemma;
+    const can = state.points >= both.points;
+    const side = (key) => `<section class="${key}"><h3>${T[key][0]}</h3><p class="say">„${T[key][1]}“</p>${effect(B.dilemma[key])}${btn('dilemma', D.side(T[key][0]), { id: key, cls: 'wide' })}</section>`;
+    return `<div class="sheet form">${title(D.title(T.title, esc(g.name)))}<p>${D.intro} ${D.trend}</p>
+      <div class="sides">${side('core')}${side('casual')}</div>
+      <section class="ledger"><h3>${D.both}</h3><p class="mono">${D.bothCost(both.points, both.chance)}</p>
+        <div class="half"><div><p class="label">${D.good}</p>${effect(both.good)}</div><div><p class="label">${D.bad}</p>${effect(both.bad)}</div></div>
+        ${btn('dilemma', D.both, { id: 'both', disabled: !can })}${can ? '' : `<p class="aside">${t.patch.short(both.points - state.points)}</p>`}</section>
+      <section class="ledger"><h3>${D.ignore}</h3><p>${D.reviews} ${fmt.span(B.dilemma.ignore.reviews)}. ${D.ignoreText}</p>${btn('dilemma', D.ignore, { id: 'ignore' })}</section>
+      <div class="actions">${btn('close', D.later, { cls: 'quiet' })}</div></div>`;
+  },
+
+  trophies(state) {
+    const X = t.board;
+    const won = (id) => state.trophies[id] !== undefined;
+    return `<div class="sheet">${title(X.trophies)}<p>${X.count(TROPHIES.filter(won).length, TROPHIES.length)}</p>
+      <ul class="trophies">${TROPHIES.map((id) => `<li class="${won(id) ? 'won' : ''}"><strong>${t.trophies[id][0]}</strong><span>${t.trophies[id][1]}</span><small>${won(id) ? X.day(state.trophies[id]) : X.locked}</small></li>`).join('')}</ul>
+      <div class="actions">${btn('close', t.system.close, { cls: 'primary' })}</div></div>`;
   },
 
   patch(state, d) {
@@ -162,8 +210,30 @@ const views = {
       <section class="ledger"><h3>${S.actual}</h3><dl class="days">${g.history.slice(-3).map((h) => row(t.log.day(h.day), fmt.signedMoney(h.net))).join('')}</dl></section>
       <section class="ledger"><h3>${S.trend}</h3><p class="big">${fmt.signed(trend)}\u00a0%</p><p>${t.games.direction(trend)}</p></section>
       <section class="ledger estimate"><h3>${S.projection}</h3><p class="big">${fmt.money(Math.round(p.low))} bis ${fmt.money(Math.round(p.high))}</p><p>${S.projectionText(p.lowDays, p.highDays)}</p></section>
+      <section class="ledger"><h3>${t.haggle.title}</h3>${o.haggled ? `<p><strong>${t.haggle[o.haggled]}</strong></p>` : `<p>${t.haggle.sell}</p><div class="bids">${Object.entries(B.haggle.sell).map(([p, odds]) => `
+        <div>${btn('haggle', t.haggle.more(p, o.amount * (1 + p / 100)), { id: p, cls: 'wide' })}<p>${t.haggle.odds(odds.works, odds.leaves)}</p></div>`).join('')}</div>`}</section>
       <div class="options"><div>${btn('offer-confirm', S.accept, { id: o.id, cls: 'wide' })}</div><div>${btn('reject', S.reject, { id: o.id, cls: 'wide' })}</div></div>
       <div class="actions">${btn('close', S.later, { cls: 'quiet' })}</div></div>`;
+  },
+
+  listing(state, d) {
+    const l = state.listings.find((x) => x.id === d.listingId);
+    if (!l) return null;
+    const M = t.market;
+    const g = l.game;
+    const p = F.projection(g);
+    const blocked = bidBlock(state, l, 0);
+    const bids = l.tried ? `<p><strong>${t.haggle.refused}</strong></p>` : `<p>${t.haggle.buy}</p><div class="bids">${Object.entries(B.haggle.buy).map(([off, odds]) => `
+        <div>${btn('bid', t.haggle.less(off, F.bidPrice(l.ask, Number(off))), { id: off, cls: 'wide', disabled: !!bidBlock(state, l, Number(off)) })}<p>${t.haggle.odds(odds.works, odds.leaves)}</p></div>`).join('')}</div>`;
+    return `<div class="sheet ad-sheet">${title(M.dialog(esc(g.name)))}
+      <div class="lead"><div class="picture">${cover(l.id, g.genre)}</div><p class="quote">${M.from(esc(l.seller))}<br>${M.letter}</p></div>
+      <section class="ledger"><h3>${M.price}</h3><p class="big">${fmt.money(l.ask)}</p><p>${t.sell.left}: <span data-expires="${l.expiresDay}">${t.offers.left(l.expiresDay - state.day - state.clock)}</span></p></section>
+      <section class="ledger"><h3>${M.facts}</h3><dl class="rows">${row(t.newProject.genre, t.genres[g.genre].name)}${row(M.perDay, fmt.signedMoney(F.dailyFinance(g.players, g.genre).net))}${row(M.trend, `${fmt.signed(F.trendOf(g))}\u00a0%`)}
+        ${row(t.games.players, fmt.int(g.players))}${row(t.games.reviews, t.games.of100(g.reviews))}${row(t.games.quality, t.games.of100(g.quality))}${row(M.age, fmt.days(g.daysSinceMajor))}${row(M.assistant, esc(ASSISTANTS[g.assistant].name))}</dl></section>
+      <section class="ledger estimate"><h3>${M.projection}</h3><p class="big">${fmt.money(Math.round(p.low))} bis ${fmt.money(Math.round(p.high))}</p><p>${t.sell.projectionText(p.lowDays, p.highDays)} ${M.resale(B.market.resaleDays)}</p></section>
+      ${blocked ? `<p class="aside" role="status">${M.blocked[blocked]}</p>` : ''}
+      <section class="ledger"><h3>${t.haggle.title}</h3>${bids}</section>
+      <div class="actions">${btn('bid', M.buy(l.ask), { id: 0, cls: 'primary', disabled: !!blocked })}${btn('close', M.later, { cls: 'quiet' })}</div></div>`;
   },
 
   tier(state) {
@@ -209,7 +279,7 @@ const views = {
   discard(state, d) {
     const p = state.projects.find((x) => x.id === d.projectId);
     if (!p) return null;
-    return confirm(t.projects.discardTitle(esc(p.name)), t.projects.discardText, btn('discard-yes', t.projects.discard, { id: p.id, cls: 'danger' }));
+    return confirm(t.projects.discardTitle(esc(p.name)), `${t.projects.discardText}${p.promise ? ` ${t.promise.discard(B.promises[p.promise.size].trustCut)}` : ''}`, btn('discard-yes', t.projects.discard, { id: p.id, cls: 'danger' }));
   },
   restart: () => confirm(t.system.restartTitle, t.system.restartText, btn('restart', t.system.restartOk, { cls: 'danger' })),
   damaged: () => `<div class="sheet">${title(t.system.damagedTitle)}<p>${t.system.damagedText}</p><div class="actions">${btn('restart', t.system.damagedOk, { cls: 'primary' })}</div></div>`,
