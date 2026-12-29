@@ -17,3 +17,6 @@ Die Dateien wurden zugeschnitten, in der Lautstärke angeglichen und als MP3 ges
 | `write.mp3` | [Scribble](https://freesound.org/people/Tomoyo%20Ichijouji/sounds/211247/) | Tomoyo Ichijouji |
 | `coin.mp3` | [Coin dropping](https://freesound.org/people/Jace/sounds/17502/) | Jace |
 | `paper.mp3` | [Paper Flutter](https://freesound.org/people/mickdow/sounds/320913/) | mickdow |
+| `swat.mp3` | [Impact: Flyswatter](https://freesound.org/people/Sheyvan/sounds/522920/) | Sheyvan |
+| `snip.mp3` | [ScissorsCutting](https://freesound.org/people/Sclolex/sounds/236007/) | Sclolex |
+| `cheer.mp3` | [Crowd Yay Applause 25ppl Short](https://freesound.org/people/jessepash/sounds/139972/) | jessepash |

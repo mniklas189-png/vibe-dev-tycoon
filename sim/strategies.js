@@ -32,6 +32,9 @@ export function makeBot(cfg) {
     pickyBy: 0,
     spare: 2, // buys only while at least this many slots are free
     bid: 10, // percent below the asking price, 0 = pays it
+    polish: 2, // cuts of the finishing touch it dares, 0 = never
+    aim: [0.9, 0.7, 0.45], // chance to hit each of them
+    bugs: 0.7, // share of bugs it catches; features it lets go nearly always
     sequel: 'smart', // 'smart' = only if the fans can be satisfied | 'always' | false
     sequelStretch: 1.5, // smart: at most this many times the usual size
     rival: true, // avoids the genre of a rival release and hurries updates before it
@@ -42,6 +45,7 @@ export function makeBot(cfg) {
 
   return function play(state, rand) {
     if (state.day % c.every) return;
+    if (state.critter && c.bugs) (rand() < (state.critter.kind === 'feature' ? 0.1 : c.bugs) ? E.squashCritter : E.critterGone)(state, state.critter.id);
     decideOffers(state, c);
     settlePatches(state);
     if (state.dilemma) decideDilemma(state, c);
@@ -147,6 +151,10 @@ function buildGames(state, c, rand) {
     if (want !== 'none' && !p.promise) E.makePromise(state, p.id, want);
     while (p.promise && !p.promise.ready && p.planned >= size && E.workOnPromise(state, p.id).ok) { /* push on */ }
     const wait = c.rival && F.crowded(state, p.genre) && state.rival.untilDay - state.day <= 3;
+    if (!wait && p.done >= size && !p.polish) {
+      for (let i = 0; i < c.polish && !E.polishBlock(p); i++) E.cutPolish(state, p.id, rand() < c.aim[i] ? 0 : 1);
+      E.keepPolish(state, p.id);
+    }
     if (!wait && p.done >= size && (!p.promise || p.promise.ready)) E.releaseProject(state, p.id);
   }
 }
@@ -233,6 +241,12 @@ export const PROBES = {
   bidFull: makeBot({ bid: 0 }),
   bid20: makeBot({ bid: 20 }),
   bid35: makeBot({ bid: 35 }),
+  handsOff: makeBot({ polish: 0, bugs: 0 }),
+  noBugs: makeBot({ bugs: 0 }),
+  polish0: makeBot({ polish: 0 }),
+  polish1: makeBot({ polish: 1 }),
+  polish3: makeBot({ polish: 3 }),
+  steadyHand3: makeBot({ polish: 3, aim: [1, 0.95, 0.85] }),
   sequelNever: makeBot({ sequel: false }),
   sequelAlways: makeBot({ sequel: 'always', sequelStretch: 1 }),
   sequelBig: makeBot({ sequel: 'always', sequelStretch: 3 }),

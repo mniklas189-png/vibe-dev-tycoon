@@ -2,7 +2,7 @@
 import { BALANCE as B, REGRESSIONS, TOPICS } from '../config/balance.js';
 import { ASSISTANTS } from '../config/assistants.js';
 import { nextRandom } from './rng.js';
-import { SAVE_VERSION, newsFields, worldFields, rollPromises } from './engine.js';
+import { SAVE_VERSION, newsFields, worldFields, deskFields, rollPromises } from './engine.js';
 
 export const SAVE_KEY = 'vibe-dev-tycoon';
 
@@ -25,6 +25,8 @@ const migrations = {
     state.projects = s.projects.map((p) => ({ ...p, sequel: null }));
     return state;
   },
+  // 4: finishing touch, bugs on the desk
+  3: (s) => ({ ...s, ...deskFields(s.seed), projects: s.projects.map((p) => ({ ...p, polish: null })) }),
 };
 
 export function serialize(state, now) {
@@ -67,7 +69,9 @@ function isValid(s) {
       && num(p.id, p.planned, p.done, p.variation) && Object.keys(B.promises).every((k) => num(p.promiseCosts?.[k]))
       && (p.promise === null || (has(B.promises, p.promise.size) && num(p.promise.wish, p.promise.spent) && typeof p.promise.ready === 'boolean'))
       && (p.sequel === null || (typeof p.sequel?.of === 'string' && num(p.sequel.gameId, p.sequel.series, p.sequel.part, p.sequel.fans, p.sequel.expected))))
-    && num(s.world?.rng, s.nextRivalDay)
+    && s.projects.every((p) => p.polish === null || (num(p.polish?.cuts, p.polish.bonus) && typeof p.polish.over === 'boolean' && (p.polish.over || p.polish.cuts < B.polish.length)))
+    && num(s.world?.rng, s.nextRivalDay, s.desk?.rng)
+    && (s.critter === null || (num(s.critter?.id, s.critter.at) && has(B.critter.kinds, s.critter.kind)))
     && (s.rival === null || (has(B.genres, s.rival?.genre) && typeof s.rival.name === 'string' && typeof s.rival.studio === 'string'
       && num(s.rival.launchDay, s.rival.hit) && typeof s.rival.flop === 'boolean' && (s.rival.out ? num(s.rival.untilDay) : s.rival.out === false)))
     && (s.challenge === null || (/^\d{4}-\d\d-\d\d$/.test(s.challenge?.date) && num(s.challenge.attempt) && nullOrNum(s.challenge.score)))

@@ -74,39 +74,60 @@ Horror, racing, strategy and role-playing games joined. Playing only one genre, 
 - Always running a beta had caught up with judging each case. A beta now keeps 25% of the hype instead of 35%.
 - The sensible bot was too picky as a seller. It now takes any offer that reaches the cautious estimate. That is why judging each case now beats always selling clearly.
 
+(Measured before the fifth version, which adds about 10% to all of them.)
+
+## Fifth version: things to do by hand
+
+- Finishing touch: once per project, up to three cuts along a line, each narrower and faster. Stop and keep +2, +4 or +7 quality, or risk it. A miss only costs the bonus.
+- Bugs crawl over the desk on about every other day. Squashing one pays a quarter of a day's points, a golden one half a day's income. Features carry a flag: squashed they cost 2 trust, left alone they bring 2.
+- Bugs come from dice of their own (`state.desk`), so they are the same for everyone with the same seed.
+- Both are a bonus on top. Whoever ignores them earns what the version before earned, nothing else had to change.
+
+What the bots assume: they catch 70% of the bugs and hit the three cuts with 90%, 70% and 45%.
+
+| Player | Median cash |
+|---|---|
+| Ignores both | $26,287 |
+| Finishing touch only | $27,261 |
+| Bugs only | $27,712 |
+| Both, stops after cut 1 / 2 / 3 | $28,325 / $29,514 / $28,509 |
+| Both, three cuts with a very steady hand | $30,321 |
+
+So the third cut is only worth it for those who are good at it.
+
 ## Result, 300 runs each
 
 | Strategy | Median cash | Reaches $20,000 | Best of three | Bankrupt |
 |---|---|---|---|---|
-| Cautious | $23,459 | 88% | 85% | 0% |
-| Risky (ships directly up to 45% risk) | $18,230 | 32% | 15% | 0% |
+| Cautious | $26,798 | 97% | 91% | 0% |
+| Risky (ships directly up to 45% risk) | $20,218 | 51% | 9% | 0% |
 | Random | $474 | 0% | 0% | 29.7%, 5.3% before day 40 |
 
 One habit changed at a time, everything else equal:
 
 | Habit | Median cash |
 |---|---|
-| Beta above 20% risk, sells when the price is right, asks 10% more, sequels after 20 days | $26,287 |
-| Hotfixes instead of content updates | $26,688 |
-| Always beta | $25,589 |
-| Never beta | $15,843 |
-| Never sells | $17,476 |
-| Always sells | $24,797 |
-| No sequels / at once / after 20 days / after 30 days | $24,579 / $25,739 / $26,287 / $26,547 |
-| Ignores rival releases | $25,915 |
-| Never haggles / asks 20% / asks 35% | $24,742 / $25,572 / $24,231 |
-| Never buys on the market place | $26,052 |
-| Promises nothing / small / medium / big | $23,169 / $24,624 / $26,543 / $27,127 |
-| Player groups: core / casual / compromise / ignore | $26,203 / $26,294 / $25,861 / $24,672 |
-| No updates at all | $1,996 |
-| Free tier only | $13,515 |
-| Freelance only | $2,924 |
+| Beta above 20% risk, sells when the price is right, asks 10% more, sequels after 20 days | $29,514 |
+| Hotfixes instead of content updates | $29,766 |
+| Always beta | $28,232 |
+| Never beta | $17,357 |
+| Never sells | $19,836 |
+| Always sells | $28,062 |
+| No sequels / at once / after 20 days / after 30 days | $27,362 / $28,405 / $29,514 / $28,960 |
+| Ignores rival releases | $28,709 |
+| Never haggles / asks 20% / asks 35% | $27,197 / $28,671 / $26,916 |
+| Never buys on the market place | $28,737 |
+| Promises nothing / small / medium / big | $25,585 / $27,526 / $29,279 / $30,793 |
+| Player groups: core / casual / compromise / ignore | $29,261 / $29,439 / $29,081 / $28,320 |
+| No updates at all | $3,832 |
+| Free tier only | $15,106 |
+| Freelance only | $3,079 |
 
 Two definitions moved after results were in:
 
 - The target was $5,000 at first. Every sensible bot reached it, so it became $20,000.
-- The first risky bot shipped everything directly and never came first. It lives on as the `reckless` probe ($4,320).
+- The first risky bot shipped everything directly and never came first. It lives on as the `reckless` probe ($5,713).
 
-Known soft spots: always running a beta is only 3% behind judging each case. Rival releases cost those who ignore them little (1%). Bots that manage their money never go bankrupt, small hotfixes are as good as content updates, and buying on the market place neither helps nor hurts the bots.
+Known soft spots: always running a beta is only 4% behind judging each case. Rival releases cost those who ignore them little (3%). Bots that manage their money never go bankrupt, small hotfixes are as good as content updates, and buying on the market place neither helps nor hurts the bots.
 
 Reference cases: cooling, offer $54 and holding $53. Growing, offer $216 and holding $469 (brief: $490; the audience limit takes the difference).

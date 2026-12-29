@@ -6,6 +6,8 @@ import { t } from './text.js';
 import { morph } from './morph.js';
 import { sound, setSound, unlock, play, playEvents } from './sound.js';
 import { today, recordsOf, countAttempt, fileResult } from './records.js';
+import { floatCash, forgetCash, moveCritter, critterVisible, splat, runBlade } from './play.js';
+import * as F from '../core/formulas.js';
 import { header, work, side, eventText } from './desk.js';
 import { dialogHtml, MANDATORY, TOUR } from './dialogs.js';
 
@@ -25,6 +27,8 @@ let last = Date.now(); // real time up to which the game has been simulated
 let seenLog = 0;
 let toastTimer = 0;
 let heard = false; // whether the last drawing made a sound of its own
+let cue = null; // the sound an action asks for itself
+let pressed = false; // the current press has already done something, its click must not
 
 // ---------- saving ----------
 
@@ -41,6 +45,7 @@ function save() {
 function newGame() {
   state = E.createState(crypto.getRandomValues(new Uint32Array(1))[0]);
   seenLog = 0;
+  forgetCash();
 }
 
 function read(key) {
@@ -101,6 +106,7 @@ function openChallenge(next) {
   }
   setSlot('challenge');
   state = next;
+  forgetCash();
   seenLog = state.log[0]?.id ?? 0;
   last = Date.now();
   open = null;
@@ -114,6 +120,7 @@ function backToStudio() {
   else {
     setSlot('studio');
     ({ state } = parked);
+    forgetCash();
     seenLog = state.log[0]?.id ?? 0;
     if (!state.paused && !untouched()) away((Date.now() - parked.at) / 1000);
     parked = null;
@@ -184,7 +191,14 @@ function step() {
     return;
   }
   state.clock += (seconds * state.speed) / B.time.secondsPerDay;
+  if (moveCritter(state, seconds)) {
+    E.critterGone(state, state.critter.id);
+    moveCritter(state, 0);
+    save();
+    render();
+  }
   if (state.clock >= 1) {
+    if (critterVisible()) E.critterGone(state, state.critter.id);
     state.clock = Math.min(state.clock - 1, 0.99);
     E.tickDay(state);
     save();
@@ -228,7 +242,9 @@ function render() {
   morph($('side'), side(state, state.challenge ? null : recordsOf(today())));
   renderDialog();
   clockFace();
+  moveCritter(state, 0); // a bug of another day or another save goes
   announce();
+  floatCash(state);
 }
 
 function renderDialog() {
@@ -239,7 +255,7 @@ function renderDialog() {
     placeTour();
     return;
   }
-  const face = open.kind + (open.confirm ? '!' : '') + (open.step ?? '');
+  const face = open.kind + (open.confirm ? '!' : '') + (open.step ?? '') + (open.stage ? open.stage + open.round : '');
   const changed = dialog.dataset.kind !== face;
   dialog.dataset.kind = face;
   if (changed) dialog.innerHTML = html;
@@ -248,7 +264,8 @@ function renderDialog() {
   placeTour(changed);
   if (changed) {
     dialog.scrollTop = 0;
-    $('dialog-title').focus({ preventScroll: true });
+    (dialog.querySelector('[data-focus]') ?? $('dialog-title')).focus({ preventScroll: true });
+    if (open.stage === 'aim') startBlade();
   }
 }
 
@@ -337,9 +354,35 @@ const actions = {
   release(id) {
     const p = state.projects.find((x) => x.id === id);
     if (p?.promise && !p.promise.ready) show({ kind: 'cut', projectId: id });
-    else E.releaseProject(state, id);
+    else launch(id);
   },
-  'cut-yes'(id) { E.releaseProject(state, id); close(); },
+  'cut-yes'(id) { close(); launch(id); },
+  'open-polish'(id) {
+    const cuts = state.projects.find((x) => x.id === id)?.polish?.cuts ?? 0;
+    show({ kind: 'polish', projectId: id, round: Math.max(0, cuts - 1), stage: cuts ? 'hit' : 'aim' });
+  },
+  cut(id, el, at) {
+    if (open?.stage !== 'aim' || at - open.start < 250) return; // the press that opened it is not a cut
+    const { projectId, round } = open;
+    const blade = F.bladeAt(at - open.start, B.polish[round].sweep);
+    const r = E.cutPolish(state, projectId, Math.abs(blade - F.cutLine(projectId, round)));
+    if (!r.ok) return close();
+    cue = 'snip';
+    open = { ...open, at: blade, cutAt: at, stage: r.hit ? 'hit' : 'miss' };
+  },
+  // A hasty second tap on "cut" must not decide this.
+  'polish-more'(id, el, at) { if (!(at - open.cutAt < 350)) open = { ...open, at: undefined, round: open.round + 1, stage: 'aim' }; },
+  'polish-keep'(id, el, at) {
+    if (at - open.cutAt < 350) return;
+    E.keepPolish(state, open.projectId);
+    close();
+  },
+  squash(id) {
+    const r = E.squashCritter(state, id);
+    if (!r.ok) return;
+    cue = 'swat';
+    splat(r);
+  },
   'open-promise': (id) => show({ kind: 'promise', projectId: id }),
   promise: (size) => finish(E.makePromise(state, open.projectId, size)),
   'promise-work': (id) => E.workOnPromise(state, id),
@@ -420,6 +463,22 @@ const actions = {
   reload: () => location.reload(),
 };
 
+function startBlade() {
+  const mine = open;
+  mine.start = performance.now();
+  runBlade(() => (open === mine ? { start: mine.start, sweep: B.polish[mine.round].sweep } : null));
+}
+
+// Releases and shows how it went. The show is only a show: everything is settled and saved before.
+function launch(id) {
+  const had = new Set(Object.keys(state.trophies));
+  const r = E.releaseProject(state, id);
+  if (!r.ok) return;
+  open = { kind: 'launch', gameId: r.id, launch: r.launch, trophies: Object.keys(state.trophies).filter((x) => !had.has(x)) };
+  dialog.dataset.kind = '';
+  if (r.launch.quality >= 70) setTimeout(() => { if (open?.kind === 'launch') play('cheer'); }, 700);
+}
+
 // The other side walked away: say so where the player is looking.
 function gone(message) {
   close();
@@ -434,18 +493,37 @@ function finish(result) {
   }
 }
 
+// Things that need good timing react to pressing, everything else to the click.
+document.addEventListener('pointerdown', (event) => {
+  const el = event.button === 0 && event.isPrimary ? event.target.closest('[data-press]') : null;
+  pressed = !!el;
+  if (el) act(el, event.timeStamp);
+});
 document.addEventListener('click', (event) => {
-  const el = event.target.closest('[data-action]');
-  if (!el || el.disabled) return;
+  // The click that ends such a press must not hit what has taken its place. Keyboard clicks have detail 0.
+  const done = pressed && event.detail !== 0;
+  pressed = false;
+  if (done) return;
+  act(event.target.closest('[data-action]'), event.timeStamp);
+});
+// Holding Enter or Space down is one cut, not many.
+dialog.addEventListener('keydown', (event) => {
+  if (event.repeat && [' ', 'Enter'].includes(event.key) && event.target.closest('button')) event.preventDefault();
+});
+
+function act(el, at) {
+  if (!el?.dataset.action || el.disabled) return;
   const raw = el.dataset.id;
   const id = raw !== '' && !Number.isNaN(Number(raw)) ? Number(raw) : raw;
   const before = open;
-  actions[el.dataset.action]?.(id, el);
+  cue = null;
+  actions[el.dataset.action]?.(id, el, at);
   save(); // before the result is drawn, so a reload can never undo or repeat an action
   unlock();
   render();
-  if (!heard) play(el.dataset.action === 'freelance' ? 'till' : open && !before ? 'paper' : 'click');
-});
+  if (cue) play(cue);
+  else if (!heard) play(el.dataset.action === 'freelance' ? 'till' : open && !before ? 'paper' : 'click');
+}
 
 dialog.addEventListener('input', (event) => {
   const { name, value } = event.target;
@@ -502,7 +580,7 @@ if (new URLSearchParams(location.search).has('dev') && ['localhost', '127.0.0.1'
     engine: E,
     days(n = 1) { for (let i = 0; i < n; i++) E.tickDay(state); save(); render(); },
     challenge(date) { openChallenge(E.createChallenge(date)); save(); render(); },
-    seed(n) { state = E.createState(n); seenLog = 0; open = null; save(); render(); },
+    seed(n) { state = E.createState(n); forgetCash(); seenLog = 0; open = null; save(); render(); },
     edit(fn) { fn(state, E); save(); render(); },
   };
 }

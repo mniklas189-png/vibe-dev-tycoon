@@ -1,6 +1,6 @@
 # Vibe Dev Tycoon
 
-Browser idle tycoon with two decisions at its heart: ship it or beta, sell or hold. Around them: haggling, a market place with bot studios, devlog promises, quarrelling player groups, genres in fashion, sequels, rival releases, a daily challenge and trophies. UI in German.
+Browser idle tycoon with two decisions at its heart: ship it or beta, sell or hold. Around them: haggling, a market place with bot studios, devlog promises, quarrelling player groups, genres in fashion, sequels, rival releases, a daily challenge and trophies. And two things to do by hand: cut the finishing touch before a release, and squash the bugs on the desk (but not the features). UI in German.
 
 Play: https://mniklas189-png.github.io/vibe-dev-tycoon/
 
@@ -22,7 +22,7 @@ npm run sim    # 300 runs per strategy; "node sim/run.js 1000 360" for runs and 
 | `src/i18n/ideas.de.js` | project ideas per genre |
 | `src/i18n/de.js` | all UI text; for English add `en.js` and switch the export in `src/ui/text.js` |
 | `src/core/` | rules without browser, clock or `Math.random`: `formulas`, `engine`, `save`, `rng` |
-| `src/ui/` | `app` (clock, input, saving), `desk` and `dialogs` (markup), `records` (challenge results), `sound`, `art`, `morph`, `style.css` |
+| `src/ui/` | `app` (clock, input, saving), `desk` and `dialogs` (markup), `records` (challenge results), `play` (bugs, blade, floating numbers), `sound`, `art`, `morph`, `style.css` |
 | `sim/` | bots that use the same actions as the UI and only see what the player sees |
 | `BALANCE.md` | what differs from the original brief, and why |
 
@@ -42,7 +42,7 @@ dev.edit(s => { Object.assign(s.games[0].drafts.major, { broken: true, betaFinds
 
 ## Daily challenge
 
-The date (local calendar day) is the seed. Fashion and rival releases use dice of their own (`state.world`), so their calendar is the same for everyone, whatever they do. The attempt has its own save and stands still while nobody watches; the studio is untouched. Results live in the browser, there is no server and no protection against cheating.
+The date (local calendar day) is the seed. Fashion, rival releases and the bugs on the desk use dice of their own (`state.world`, `state.desk`), so their calendar is the same for everyone, whatever they do. The attempt has its own save and stands still while nobody watches; the studio is untouched. Results live in the browser, there is no server and no protection against cheating.
 
 ## Assets
 

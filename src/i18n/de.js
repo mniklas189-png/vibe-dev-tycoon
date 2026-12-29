@@ -114,6 +114,8 @@ const trophies = {
   sequel: ['Teil 2: Jetzt mit Teil 2', 'Eine Fortsetzung veröffentlicht.'],
   betterSequel: ['Besser als das Buch', 'Eine Fortsetzung, die mindestens so gut ist wie erwartet.'],
   scoop: ['Erster!', 'Kurz vor einem Konkurrenz-Hit im selben Genre veröffentlicht.'],
+  cleanCut: ['Ruhige Hand', 'Beim Feinschliff alle drei Schnitte getroffen.'],
+  exterminator: ['Kammerjäger', '25 Bugs auf dem Schreibtisch erwischt.'],
   fortune: ['Ein Vermögen', '100.000 $ in der Kasse.'],
 };
 
@@ -158,7 +160,7 @@ export const t = {
     card: (days) => `Heute für alle derselbe Start. Du hast ${days} Tage.`,
     open: 'Zur Challenge', first: (v) => `Dein erster Versuch heute: ${fmt.money(v)}`, best: (v) => `Dein bester heute: ${fmt.money(v)}`,
     intro: (n) => `Du startest mit ${fmt.money(n.cash)}, vollen KI-Punkten und Tarif ${tiers[n.tier]}. Wer nach ${n.days} Spieltagen am meisten in der Kasse hat, gewinnt. Bei normaler Geschwindigkeit dauert das etwa ${n.minutes} Minuten.`,
-    same: 'Trends und Konkurrenz-Releases kommen heute bei allen am selben Tag. Alles andere hängt davon ab, was du tust.',
+    same: 'Trends, Konkurrenz-Releases und Bugs kommen heute bei allen am selben Tag. Alles andere hängt davon ab, was du tust.',
     safe: 'Dein Studio ist davon getrennt. Es verdient so lange weiter, als wärst du kurz weg.',
     clock: 'Die Challenge selbst steht still, solange du nicht hinschaust.',
     start: 'Challenge starten', again: (n) => `Versuch ${n} starten`, resume: (d, days) => `Weiterspielen (Tag ${d} von ${days})`, abandon: 'Ein neuer Versuch bricht den laufenden ab.',
@@ -192,6 +194,35 @@ export const t = {
     trend: 'Reviews wirken jeden Tag auf den Trend, Spieler sofort auf die Einnahmen.', later: 'Später entscheiden',
   },
 
+  polish: {
+    open: 'Feinschliff', resume: (b) => `Feinschliff (+${b} sicher)`, title: (name) => `Feinschliff für „${name}“`, rung: (n) => `Schnitt ${n}`,
+    intro: 'Schneide, wenn die Klinge auf der gestrichelten Linie ist. Der helle Streifen zählt noch als Treffer.',
+    risk: (b) => `Schmaler und schneller. Daneben heißt: Auch die +${b} sind weg.`, cut: 'Schneiden',
+    hitTitle: 'Getroffen', hit: (b) => `+${b} Qualität sind sicher. Hör auf, oder leg nach und riskier sie.`,
+    missTitle: 'Daneben', miss: 'Der Bonus ist weg, sonst ist nichts passiert. Einen zweiten Versuch gibt es für dieses Projekt nicht.',
+    perfectTitle: 'Drei saubere Schnitte', perfect: (b) => `+${b} Qualität. Mehr geht nicht, auch nicht mit Lineal.`,
+    keep: (b) => `+${b} behalten`, more: (b) => `Riskieren für +${b}`, done: 'Weiter',
+    status: (b) => (b ? `Feinschliff: +${b} Qualität kommen beim Release dazu.` : 'Feinschliff: danebengeschnitten.'),
+  },
+
+  launch: {
+    title: (name) => `„${name}“ ist draußen`, players: 'Spieler zum Start', quality: (q) => `Qualität ${fmt.int(q)}`, ok: 'Weiter',
+    wish: (v) => `Wunschlisten: +${v}\u00a0% Spieler`, fashion: (v) => `Trifft den Trend: +${v}\u00a0% Spieler`, fans: (v) => `Fans der Reihe: +${v}\u00a0% Spieler`,
+    moved: (n) => `${fmt.int(n)} Spieler ziehen um`, crowd: (v) => `Genre überlaufen: −${v}\u00a0% Spieler`, polish: (v) => `Feinschliff: +${v} Qualität`, cut: 'Versprechen gestrichen, das haben alle gemerkt',
+    trophy: (n) => `Erfolg: ${n}.`, verdict: { great: 'Stark', okay: 'Ordentlich', poor: 'Mutig' },
+    names: ['Knopfdrücker88', 'Tante Inge', 'xX_Pixel_Xx', 'Studienrat Lohse', 'Gast_4711', 'NurKurzGucken'],
+    quotes: {
+      great: ['Ich wollte nur kurz reinschauen. Das war gestern.', 'Meine Katze hat zugesehen und nicht geblinzelt.', 'Endlich ein Grund, die Steuer zu verschieben.', 'Neun von zehn. Der Punkt Abzug ist für mich.', 'Ich habe Urlaub genommen. Es weiß noch keiner.'],
+      okay: ['Hält, was der Trailer andeutet.', 'Gut. Nicht anrufen-und-erzählen-gut, aber gut.', 'Läuft. Ich auch, zwischendurch zum Kühlschrank.', 'Für den Preis kann man nicht laut meckern.', 'Meine Schwester findet es besser als ich.'],
+      poor: ['Das Hauptmenü ist wirklich gelungen.', 'Ich glaube, ich spiele den Ladebildschirm.', 'Hat Potenzial. Das hat mein Keller auch.', 'Das Beenden funktioniert einwandfrei.', 'Ich mag, dass es kurz ist.'],
+    },
+  },
+
+  critter: {
+    label: { bug: 'Bug: draufhauen', feature: 'Feature: laufen lassen', gold: 'Goldener Bug: draufhauen' },
+    points: (n) => `+${fmt.pts(n)}`, cash: (v) => fmt.signedMoney(v), wasFeature: (v) => `Das war ein Feature! −${v} Vertrauen`,
+  },
+
   board: { title: 'Pinnwand', trust: 'Vertrauen', trophies: 'Erfolge', count: (n, max) => `${n} von ${max}`, open: 'Erfolge ansehen', locked: 'Noch offen', day: (d) => `Tag ${fmt.int(d)}`, latest: (n) => `Zuletzt: ${n}` },
 
   assistant: (a) => `Baut ${a.buildSpeed === 1 ? 'in Ruhe' : `${fmt.factor(a.buildSpeed)}-mal so schnell`}, Bug-Risiko ${a.risk < 1 ? '−' : '+'}${fmt.int(Math.abs(1 - a.risk) * 100)} %`,
@@ -211,6 +242,8 @@ export const t = {
 
   hints: {
     start: (n) => `Leg dein erstes Projekt an. ${n} KI-Punkte liegen bereit, das reicht für ein ehrliches Mittelmaß.`,
+    critter: 'Heute krabbelt etwas über den Schreibtisch. Bugs: draufhauen, das bringt Punkte. Trägt es eine Fahne mit Stern, ist es ein Feature. Lass es laufen.',
+    polish: 'Du kannst jetzt veröffentlichen. Mit einem Feinschliff vorher wird es noch etwas besser, wenn deine Hand ruhig ist.',
     building: (min) => `Die Punkte werden Tag für Tag verbaut. Ab ${min} darfst du veröffentlichen, mehr heißt bessere Qualität.`,
     ready: 'Du kannst jetzt veröffentlichen. Oder warten, bis alle Punkte verbaut sind. Beides ist eine Meinung.',
     allBuilt: 'Alles verbaut. Veröffentlichen, oder noch Punkte nachlegen und später besser rauskommen.',
@@ -420,6 +453,11 @@ export const t = {
 
   events: {
     released: (p) => `„${p.name}“ ist live: ${fmt.int(p.players)} Spieler zum Start, Qualität ${fmt.int(p.quality)}.`,
+    polished: (p) => `Feinschliff an „${p.name}“ sitzt: +${p.bonus} Qualität.`,
+    polishMissed: (p) => `Beim Feinschliff an „${p.name}“ danebengeschnitten. Der Bonus ist weg.`,
+    goldBug: (p) => `Goldenen Bug erwischt: ${fmt.signedMoney(p.cash)}.`,
+    featureSquashed: (p) => `Das war kein Bug, das war ein Feature: −${p.trust} Vertrauen.`,
+    featureSafe: (p) => `Ein Feature hat es über den Schreibtisch geschafft: +${p.trust} Vertrauen.`,
     retired: (p) => `„${p.name}“ vom Markt genommen. Es hat dir insgesamt ${fmt.money(p.earned)} gebracht.`,
     projectReady: (p) => `„${p.name}“ läuft auf deinem Rechner. Reif für den Release.`,
     patchGood: (p) => `${updates[p.type].name} für „${p.name}“ ist heil angekommen.`,

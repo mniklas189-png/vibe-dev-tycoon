@@ -2,7 +2,7 @@
 import { BALANCE as B, TROPHIES } from '../config/balance.js';
 import { ASSISTANTS } from '../config/assistants.js';
 import * as F from '../core/formulas.js';
-import { budget, patchBlock, releaseBlock, sequelBlock } from '../core/engine.js';
+import { budget, patchBlock, polishBlock, releaseBlock, sequelBlock } from '../core/engine.js';
 import { t, fmt, esc } from './text.js';
 import { cover, history } from './art.js';
 import { sound } from './sound.js';
@@ -45,6 +45,8 @@ function hint(state) {
   const p = projects[0];
   if (state.debtDaysLeft !== null) return null; // the alarm says it all
   if (!projects.length && !games.length && !stats.released) return H.start(fmt.int(state.points));
+  if (state.critter && !stats.bugs && state.day < 25) return H.critter;
+  if (stats.released === 0 && p && !p.polish && !polishBlock(p)) return H.polish;
   if (stats.released === 0 && p) return p.done >= B.build.minPoints ? (p.done >= p.planned ? H.allBuilt : H.ready) : H.building(fmt.pts(B.build.minPoints));
   if (state.offers.length && stats.sold === 0) return H.offer;
   if (state.dilemma && !state.log.some((l) => l.key === 'dilemmaDone')) return H.dilemma;
@@ -185,10 +187,12 @@ function project(state, p) {
     ${state.fashion?.genre === p.genre ? `<p class="status">${t.fashion.project(B.fashion.bonus, state.fashion.untilDay - state.day)}</p>` : ''}
     ${rivalStatus(state, p.genre)}
     ${p.sequel ? `<p class="status">${t.sequel.status(esc(p.sequel.of), p.sequel.fans, p.sequel.expected)}</p>` : ''}
+    ${p.polish?.over ? `<p class="status">${t.polish.status(p.polish.bonus)}</p>` : ''}
     ${promiseBlock(state, p)}
     <div class="actions">
       ${button('release', partial ? P.releaseEarly : P.release, { id: p.id, cls: 'primary', disabled: !!blocked })}
       ${steps.map((n) => button('invest', P.invest(n), { id: p.id, disabled: available < n, aria: P.investLabel(n, p.name), extra: `data-n="${n}"` })).join('')}
+      ${p.polish?.over ? '' : button('open-polish', p.polish ? t.polish.resume(p.polish.bonus) : t.polish.open, { id: p.id, disabled: !!polishBlock(p) })}
       ${p.promise ? '' : button('open-promise', t.promise.make, { id: p.id })}
       ${button('discard', P.discard, { id: p.id, cls: 'quiet' })}
     </div>

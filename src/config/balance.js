@@ -149,6 +149,25 @@ export const BALANCE = {
     missed: 0.8, missedMax: 20, beaten: 0.5, beatenMax: 8, // review points per quality point below / above
   },
 
+  // Finishing touch [+]: once per project, cut by hand along a line. Stop and keep the bonus, or
+  // make the next, harder cut and risk it. zone = allowed distance from the line as a share of the
+  // ruler, sweep = seconds the blade needs from one end to the other.
+  polish: [
+    { zone: 0.09, sweep: 1.9, bonus: 2 },
+    { zone: 0.06, sweep: 1.5, bonus: 4 },
+    { zone: 0.038, sweep: 1.2, bonus: 7 },
+  ],
+
+  // Things that crawl over the desk [+]. Missing one costs nothing.
+  critter: {
+    firstDay: 2, chance: 0.5, at: [0.05, 0.3], // share of the day when it appears
+    kinds: { bug: 0.68, feature: 0.22, gold: 0.1 }, // probabilities
+    seconds: { bug: 7, feature: 7, gold: 4.5 }, // time to cross the desk
+    points: 0.25, // bug: this share of a day's points
+    income: 0.5, minCash: 5, // gold: this share of a day's income
+    trust: 2, // feature: gained if it gets across, lost if it is squashed
+  },
+
   // Releases of rival studios [+]: announced in advance, may flop.
   rival: {
     firstDay: 12, leadDays: [4, 6], pauseDays: [4, 8], crowdedDays: 6,
@@ -179,6 +198,6 @@ export const REGRESSIONS = {
 // What the two groups argue about. The texts live in i18n.
 export const TOPICS = ['movement', 'difficulty', 'weapon', 'skip', 'grind', 'interface', 'timer'];
 export const TROPHIES = ['firstRelease', 'allGenres', 'fullHouse', 'bigCrowd', 'firstSale', 'bigSale', 'gambler', 'missedBug',
-  'rollback', 'keptBig', 'cutPromise', 'peacemaker', 'comeback', 'haggler', 'firstBuy', 'flip', 'sequel', 'betterSequel', 'scoop', 'fortune'];
-export const TROPHY_LIMITS = { crowd: 500, sale: 1000, gamblerRisk: 0.45, fortune: 100000, haggle: 20 };
+  'rollback', 'keptBig', 'cutPromise', 'peacemaker', 'comeback', 'haggler', 'firstBuy', 'flip', 'sequel', 'betterSequel', 'scoop', 'cleanCut', 'exterminator', 'fortune'];
+export const TROPHY_LIMITS = { crowd: 500, sale: 1000, gamblerRisk: 0.45, fortune: 100000, haggle: 20, bugs: 25 };
 export const BUYERS = ['kaufrausch', 'onkel', 'pixelgrab', 'hedge', 'rentner'];

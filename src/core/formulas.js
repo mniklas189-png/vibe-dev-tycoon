@@ -12,6 +12,18 @@ export function qualityRange(points) {
   return [clamp(q - B.build.variation, 1, 100), clamp(q + B.build.variation, 1, 100)];
 }
 
+// Where the line of the finishing touch lies: looks random, but is the same after a reload.
+export function cutLine(projectId, round) {
+  const x = Math.sin(projectId * 12.9898 + round * 78.233) * 43758.5453;
+  return 0.2 + 0.6 * (x - Math.floor(x));
+}
+
+// Where the blade is after `ms`: 0 to 1 and back again. Used for drawing and for judging the cut.
+export function bladeAt(ms, sweep) {
+  const phase = (Math.max(0, ms) / 1000 / sweep) % 2;
+  return phase <= 1 ? phase : 2 - phase;
+}
+
 export const launchPlayers = (quality, genre) =>
   Math.round(quality * B.live.playersPerQuality * B.genres[genre].audience);
 

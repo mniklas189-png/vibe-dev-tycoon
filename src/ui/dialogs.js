@@ -6,8 +6,8 @@ import { budget, betaForecast, bidBlock, sequelBlock, sellsRights, seriesOf } fr
 import { t, fmt, esc } from './text.js';
 import { cover } from './art.js';
 
-const btn = (action, label, { id = '', cls = '', disabled = false } = {}) =>
-  `<button type="button" class="btn ${cls}" data-action="${action}" data-id="${id}"${disabled ? ' disabled' : ''}>${label}</button>`;
+const btn = (action, label, { id = '', cls = '', disabled = false, extra = '' } = {}) =>
+  `<button type="button" class="btn ${cls}" data-action="${action}" data-id="${id}"${disabled ? ' disabled' : ''} ${extra}>${label}</button>`;
 const title = (text) => `<h2 id="dialog-title" tabindex="-1" autofocus>${text}</h2>`;
 const row = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
 const findGame = (state, id) => state.games.find((g) => g.id === id);
@@ -70,6 +70,49 @@ const views = {
       <dl class="pairs">${row(N.quality, range)}</dl>
       <p class="aside">${d.points < B.build.minPoints ? N.tooFew(fmt.pts(B.build.minPoints)) : N.duration(days)}</p>
       <div class="actions"><button type="submit" class="btn primary">${N.submit}</button>${btn('close', t.system.cancel, { cls: 'quiet' })}</div></form>`;
+  },
+
+  // stage: 'aim' while the blade moves, then 'hit' or 'miss'. round: the cut on show, at: where it went.
+  polish(state, d) {
+    const p = state.projects.find((x) => x.id === d.projectId);
+    if (!p) return null;
+    const X = t.polish;
+    const round = B.polish[d.round];
+    const line = F.cutLine(p.id, d.round);
+    const next = p.polish?.over ? null : B.polish[d.round + 1];
+    const pc = (v) => `${(v * 100).toFixed(2)}%`;
+    const aim = d.stage === 'aim';
+    const miss = d.stage === 'miss';
+    const text = aim ? (d.round ? X.risk(B.polish[d.round - 1].bonus) : X.intro) : miss ? X.miss : next ? X.hit(round.bonus) : X.perfect(round.bonus);
+    return `<div class="sheet polish ${d.stage}">${title(aim ? X.title(esc(p.name)) : miss ? X.missTitle : next ? X.hitTitle : X.perfectTitle)}
+      <ol class="rungs">${B.polish.map((r, i) => `<li class="${miss ? 'lost' : i < d.round || (!aim && i === d.round) ? 'won' : i === d.round ? 'now' : ''}">${X.rung(i + 1)}<strong>+${r.bonus}</strong></li>`).join('')}</ol>
+      <div class="cutting" aria-hidden="true"><i class="zone" style="left:${pc(line - round.zone)};width:${pc(round.zone * 2)}"></i><i class="line" style="left:${pc(line)}"></i><i id="blade"${aim ? '' : ` style="left:${pc(d.at ?? line)}"`}></i></div>
+      <p aria-live="polite">${text}</p>
+      <div class="actions">${aim ? btn('cut', X.cut, { cls: 'primary wide', extra: 'data-press data-focus' })
+        : next && !miss ? btn('polish-keep', X.keep(round.bonus), { cls: 'primary' }) + btn('polish-more', X.more(next.bonus))
+          : btn('close', X.done, { cls: 'primary' })}</div></div>`;
+  },
+
+  launch(state, { gameId, launch: l, trophies }) {
+    const g = findGame(state, gameId);
+    if (!g) return null;
+    const X = t.launch;
+    const band = l.quality >= 70 ? 'great' : l.quality >= 45 ? 'okay' : 'poor';
+    const pick = (list, n) => list[(g.id * 7 + n) % list.length];
+    const lines = [
+      l.wish && X.wish(l.wish), l.fashion && X.fashion(l.fashion), l.fans && X.fans(l.fans), l.moved && X.moved(l.moved),
+      l.polish && X.polish(l.polish), l.crowd && X.crowd(l.crowd), l.cut && X.cut,
+    ].filter(Boolean);
+    let step = 0;
+    const later = () => `style="--step:${step++}"`;
+    return `<div class="sheet launch ${band}">${band === 'great' ? confetti(g.id) : ''}${title(X.title(esc(g.name)))}
+      <div class="premiere"><div class="box">${cover(g.id, g.genre)}</div><div>
+        <ul class="reasons">${lines.map((x) => `<li class="reveal" ${later()}>${x}</li>`).join('')}</ul>
+        <p class="crowd reveal" ${later()}><strong class="mono">${fmt.int(l.players)}</strong> ${X.players}</p>
+        <p class="stamp thump" ${later()}>${X.verdict[band]}: ${X.quality(l.quality)}</p></div></div>
+      <div class="quotes">${[0, 1].map((n) => `<p class="reveal" ${later()}>„${pick(X.quotes[band], n)}“<small>${pick(X.names, n * 3)}</small></p>`).join('')}</div>
+      ${trophies.length ? `<p class="notice reveal" ${later()}>${trophies.map((id) => `<strong>${X.trophy(t.trophies[id][0])}</strong> ${t.trophies[id][1]}`).join('<br>')}</p>` : ''}
+      <div class="actions">${btn('close', X.ok, { cls: 'primary', extra: 'data-focus' })}</div></div>`;
   },
 
   promise(state, d) {
@@ -316,6 +359,11 @@ const views = {
   damaged: () => `<div class="sheet">${title(t.system.damagedTitle)}<p>${t.system.damagedText}</p><div class="actions">${btn('restart', t.system.damagedOk, { cls: 'primary' })}</div></div>`,
   otherTab: () => `<div class="sheet">${title(t.system.otherTabTitle)}<p>${t.system.otherTabText}</p><div class="actions">${btn('reload', t.system.otherTabOk, { cls: 'primary' })}</div></div>`,
 };
+
+const confetti = (seed) => `<div class="confetti" aria-hidden="true">${Array.from({ length: 36 }, (_, i) => {
+  const n = (k) => ((seed * 31 + i * k) % 100) / 100;
+  return `<i style="--x:${(n(37) * 100).toFixed(0)}%;--wait:${(n(53) * 0.9).toFixed(2)}s;--turn:${Math.round(n(71) * 900 - 450)}deg;--c:var(--${['marker', 'red', 'blue', 'mat-line'][i % 4]})"></i>`;
+}).join('')}</div>`;
 
 // Only shown where it matters: the name goes with the game.
 function rightsNote(state, g) {

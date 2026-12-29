@@ -8,15 +8,15 @@ const url = (name) => new URL(`../../assets/audio/${name}.mp3`, import.meta.url)
 // Which sound an event of the logbook makes, most important first. Only one plays at a time.
 const EVENTS = [
   ['cash', ['sold', 'bought']],
-  ['tear', ['bankrupt', 'patchBroken', 'promiseCut', 'offerWithdrawn', 'bidGone']],
+  ['tear', ['bankrupt', 'polishMissed', 'patchBroken', 'promiseCut', 'offerWithdrawn', 'bidGone']],
   ['bell', ['offer', 'debt', 'rivalOut']],
-  ['coin', ['haggled']],
-  ['stamp', ['released', 'patchGood', 'promiseKept']],
-  ['ding', ['trophy', 'goal', 'rivalFlop', 'challengeDone', 'projectReady', 'promiseReady', 'betaClear', 'debtCleared']],
+  ['coin', ['haggled', 'goldBug']],
+  ['stamp', ['released', 'polished', 'patchGood', 'promiseKept']],
+  ['ding', ['trophy', 'goal', 'rivalFlop', 'challengeDone', 'projectReady', 'promiseReady', 'betaClear', 'debtCleared', 'featureSafe']],
   ['paper', ['betaFound', 'dilemma', 'fashion', 'rival', 'sequelLost', 'offerExpired', 'bidRefused', 'dilemmaDone', 'offerRejected', 'rolledBack']],
   ['write', ['promised', 'tierChanged']],
 ];
-const NAMES = [...EVENTS.map(([name]) => name), 'click', 'till'];
+const NAMES = [...EVENTS.map(([name]) => name), 'click', 'till', 'snip', 'swat', 'cheer'];
 
 export const sound = { music: true, effects: true };
 try {
