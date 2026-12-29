@@ -26,6 +26,7 @@ export const fmt = {
   trend: (v) => `${fmt.signed(v)} % pro Tag`,
   span: ([a, b], unit = '') => [a, b].map((v) => `${v > 0 ? '+' : ''}${fmt.int(v)}`).join(' bis ') + unit,
   range: ([a, b], sign = '') => `${sign}${fmt.int(a)} bis ${sign}${fmt.int(b)}`,
+  inDays: (n) => (n === 1 ? '1 Tag' : `${whole.format(n)} Tagen`),
   days: (n) => (n === 1 ? '1 Tag' : `${whole.format(n)} Tage`),
   pts: (n) => (n === 1 ? '1 Punkt' : `${fmt.points(n)} Punkte`),
 };
@@ -72,6 +73,12 @@ const broken = {
   tutorial: 'Das Tutorial endet nicht mehr.',
 };
 
+const roles = {
+  dev: { name: 'Entwicklung' }, design: { name: 'Design' }, test: { name: 'Qualitätstest' }, market: { name: 'Marketing' },
+};
+const offices = { room: 'Dein Zimmer', yard: 'Hinterhofbüro', loft: 'Loft', house: 'Eigenes Studiohaus' };
+const engineParts = { tempo: 'Bautempo', tests: 'Testautomat', graphics: 'Grafik', live: 'Live-Dienst' };
+
 const buyers = {
   kaufrausch: 'Kaufrausch Interactive', onkel: 'Onkel Horst Beteiligungen', pixelgrab: 'Pixelgrab GmbH',
   hedge: 'Heckenschnitt Capital', rentner: 'Zwei Rentner mit Bitcoin',
@@ -117,6 +124,12 @@ const trophies = {
   cleanCut: ['Ruhige Hand', 'Beim Feinschliff alle drei Schnitte getroffen.'],
   exterminator: ['Kammerjäger', '25 Bugs auf dem Schreibtisch erwischt.'],
   fortune: ['Ein Vermögen', '100.000 $ in der Kasse.'],
+  firstHire: ['Nicht mehr allein', 'Jemanden eingestellt.'],
+  fullTeam: ['Mannschaftsfoto', 'Fünf Leute im Team.'],
+  bugFree: ['Null Bugs', 'Ein Spiel mit mindestens 18 Punkten ganz ohne Bugs veröffentlicht.'],
+  engine: ['Eigenbau', 'Zehn Stufen in die eigene Engine gesteckt.'],
+  bigGame: ['Großes Kino', 'Eine Großproduktion veröffentlicht.'],
+  gala: ['Danke an alle', 'Die Preisverleihung gewonnen.'],
 };
 
 export const t = {
@@ -151,8 +164,8 @@ export const t = {
     safe: (d) => `Verschont bleibt, was in den letzten ${d} Tagen davor neu war oder ein heiles Update bekam.`,
     affected: (names) => `Bei dir: ${names}.`, none: 'Du hast gerade nichts in diesem Genre.',
     textOut: (genre, cut) => `Alle spielen das. Neue Spiele im Genre ${genre} starten mit −${cut}\u00a0% Spielern.`,
-    tag: (d) => `Konkurrenz in ${fmt.days(d)}`, tagOut: (cut) => `Überlaufen: −${cut}\u00a0% zum Start`,
-    project: (d) => `Konkurrenz im selben Genre in ${fmt.days(d)}.`, projectOut: (cut, d) => `Genre überlaufen: −${cut}\u00a0% Spieler beim Release, noch ${fmt.days(d)}.`,
+    tag: (d) => `Konkurrenz in ${fmt.inDays(d)}`, tagOut: (cut) => `Überlaufen: −${cut}\u00a0% zum Start`,
+    project: (d) => `Konkurrenz im selben Genre in ${fmt.inDays(d)}.`, projectOut: (cut, d) => `Genre überlaufen: −${cut}\u00a0% Spieler beim Release, noch ${fmt.days(d)}.`,
   },
 
   challenge: {
@@ -209,6 +222,7 @@ export const t = {
     title: (name) => `„${name}“ ist draußen`, players: 'Spieler zum Start', quality: (q) => `Qualität ${fmt.int(q)}`, ok: 'Weiter',
     wish: (v) => `Wunschlisten: +${v}\u00a0% Spieler`, fashion: (v) => `Trifft den Trend: +${v}\u00a0% Spieler`, fans: (v) => `Fans der Reihe: +${v}\u00a0% Spieler`,
     moved: (n) => `${fmt.int(n)} Spieler ziehen um`, crowd: (v) => `Genre überlaufen: −${v}\u00a0% Spieler`, polish: (v) => `Feinschliff: +${v} Qualität`, cut: 'Versprechen gestrichen, das haben alle gemerkt',
+    bugs: (n, r) => `${n === 1 ? '1 Bug' : `${n} Bugs`} übersehen: −${fmt.int(r)} Reviews`, standards: (v) => `Die Ansprüche steigen: −${v} Reviews`, craft: (v) => `Design-Arbeit: +${v} Qualität`, buzz: (v) => `Marketing: +${v}\u00a0% Spieler`, engine: (v) => `Eigene Engine: +${fmt.dec(v)} Qualität`, direction: (n) => `Richtung: ${n}`,
     trophy: (n) => `Erfolg: ${n}.`, verdict: { great: 'Stark', okay: 'Ordentlich', poor: 'Mutig' },
     names: ['Knopfdrücker88', 'Tante Inge', 'xX_Pixel_Xx', 'Studienrat Lohse', 'Gast_4711', 'NurKurzGucken'],
     quotes: {
@@ -221,6 +235,67 @@ export const t = {
   critter: {
     label: { bug: 'Bug: draufhauen', feature: 'Feature: laufen lassen', gold: 'Goldener Bug: draufhauen' },
     points: (n) => `+${fmt.pts(n)}`, cash: (v) => fmt.signedMoney(v), wasFeature: (v) => `Das war ein Feature! −${v} Vertrauen`,
+  },
+
+  dev: {
+    phases: { concept: 'Konzept', production: 'Produktion', test: 'Test' }, steps: 'Stand der Entwicklung',
+    conceptLeft: (d) => `Noch ${fmt.days(d)} am Konzept.`, conceptWaits: 'Das Konzept wartet auf deine Entscheidung.', choose: 'Richtung wählen',
+    big: 'Großproduktion', noPoints: 'Der Bau steht still. Es fehlen KI-Punkte.', tooFew: (min) => `Für ein fertiges Spiel braucht es mindestens ${fmt.pts(min)}.`,
+    testDay: (n, min) => (n < min ? `Testtag ${n} von mindestens ${min}` : `${fmt.days(n)} getestet`),
+    bugs: (n) => (n === 0 ? 'Keine Bugs mehr gefunden' : n === 1 ? '1 bekannter Bug' : `${n} bekannte Bugs`), rate: (made, fixed) => `Beim Bau entstehen ${fmt.dec(made)} Bugs je Punkt, im Test verschwinden ${fmt.dec(fixed)} pro Tag.`,
+    fixRate: (n) => `${fmt.dec(n)} Bugs pro Tag werden behoben.`,
+    bugCost: (r, p) => `Jetzt veröffentlichen kostet ${fmt.int(r)} Reviews und ${fmt.int(p)}\u00a0% Spieler zum Start.`,
+    left: (soon, clean) => (clean <= 0 ? 'Bereit für den Release.' : soon <= 0 ? `Fertig getestet. Ohne Bugs in etwa ${fmt.inDays(clean)}.` : `Release frühestens in ${fmt.inDays(soon)}${clean > soon ? `, ohne Bugs in etwa ${clean}` : ''}.`),
+    startTest: 'Bau beenden, ab in den Test', back: (n) => `Zurück in den Bau: +${fmt.pts(n)}`, hunt: 'Bugs jagen', huntDone: 'Heute schon gejagt', team: 'Team einteilen', with: (names) => `Im Team: ${names}.`,
+    direction: (name) => `Richtung: ${name}`,
+  },
+  directions: {
+    title: (name) => `Wohin mit „${name}“?`, intro: 'Eine Entscheidung für das ganze Projekt. Danach wird gebaut.', later: 'Noch überlegen', choose: (n) => `${n} nehmen`,
+    scope: { name: 'Mehr Inhalt', blurb: 'Drei Welten statt einer. Auch dreimal so viele Ecken, in denen etwas klemmt.' },
+    polish: { name: 'Weniger, aber sauber', blurb: 'Kleines Spiel, jeder Knopf sitzt. Dauert länger, weil jemand die Knöpfe zählt.' },
+    ideas: { name: 'Verrückte Idee', blurb: 'Versteht am Anfang keiner. Hält sich dafür ewig.' },
+    players: 'Spieler zum Start', bugs: 'Bugs beim Bau', build: 'Bautempo', quality: 'Qualität', ageing: 'Alterung', percent: (f) => { const v = Math.round((f - 1) * 100); return v ? `${v > 0 ? '+' : ''}${fmt.int(v)}\u00a0%` : 'normal'; }, plus: (v, unit) => (v ? `${v > 0 ? '+' : ''}${fmt.int(v)}${unit}` : 'normal'),
+  },
+  hunt: {
+    title: (name) => `Bugjagd in „${name}“`, intro: (n, max) => `${n} Bugs tauchen nacheinander auf. Klick sie weg oder drück die Zahl des Feldes. Die ersten ${max} zählen, morgen darfst du wieder.`,
+    start: 'Los', caught: (n, max) => `${n} von ${max} erwischt`, done: (n) => (n === 0 ? 'Kein einziger. Die Bugs feiern.' : `${n === 1 ? 'Ein Bug weniger' : `${n} Bugs weniger`} im Spiel.`), ok: 'Weiter', field: (n) => `Feld ${n}`,
+  },
+  roles: {
+    dev: { ...roles.dev, does: (v) => `baut ${fmt.dec(v)} Punkte pro Tag`, phase: 'hilft in der Produktion' },
+    design: { ...roles.design, does: (v) => `+${fmt.factor(Math.round(v * 100) / 100)} Qualität pro Tag`, phase: 'hilft in Produktion und Test' },
+    test: { ...roles.test, does: (v) => `behebt ${fmt.dec(v)} Bugs pro Tag`, phase: 'hilft im Test' },
+    market: { ...roles.market, does: (v) => `+${fmt.dec(v)}\u00a0% Spieler zum Start pro Tag`, phase: 'hilft in jeder Phase' },
+  },
+  traits: {
+    owl: ['Nachteule', 'schafft ein Viertel mehr, ist aber schneller müde'], calm: ['Ruhepol', 'etwas langsamer, wird kaum müde'],
+    teacher: ['Erklärt gern', 'alle anderen am selben Projekt werden 10\u00a0% besser'], thrifty: ['Genügsam', '20\u00a0% weniger Lohn, lernt aber halb so schnell'],
+  },
+  offices,
+  team: {
+    title: 'Team', desks: (n, max) => `${n} von ${max} Schreibtischen besetzt`, none: 'Noch arbeitest du allein. Mit dem ersten Release kommen Bewerbungen.', nobody: 'Noch niemand eingestellt.',
+    level: (n) => `Stufe ${n}`, wage: (v) => `${fmt.money(v)} pro Tag`, mood: 'Laune', moods: (v) => (v >= 70 ? 'gut drauf' : v >= 45 ? 'geht so' : v >= 25 ? 'müde' : 'schafft nur die Hälfte'),
+    tasks: { rest: 'hat frei', engine: 'baut an der Engine', project: (n) => `arbeitet an „${n}“`, game: (n) => `betreut „${n}“` }, assign: 'Einteilen', fire: 'Entlassen',
+    raise: (w) => `Will ${fmt.money(w)} pro Tag`, raiseLeft: (d) => `Antwort in ${fmt.inDays(d)}, sonst gilt es als Nein.`, yes: 'Gehalt erhöhen', no: 'Ablehnen', leaving: (d) => `Hat gekündigt, noch ${fmt.days(d)} da.`, change: (w) => `Doch auf ${fmt.money(w)} erhöhen`,
+    applicants: 'Bewerbungen', noApplicants: 'Gerade keine. Es kommen laufend neue.', hire: (fee) => `Einstellen für ${fmt.money(fee)}`, blocked: { desks: 'Kein Schreibtisch frei. Du brauchst mehr Platz.', cash: 'Dafür reicht die Kasse nicht.' },
+    pizza: (cost) => `Pizza für alle, ${fmt.money(cost)}`, pizzaNote: (v) => `+${v} Laune`, pizzaWait: (d) => `Nächste Pizza in ${fmt.inDays(d)}`,
+    care: (v) => `Betreuung: +${fmt.int(v)}\u00a0% Einnahmen`, neglect: (v, n) => `Niemand kümmert sich: ${fmt.int(v)}\u00a0% Einnahmen. Allein schaffst du ${n} Spiele.`,
+    assignTitle: (n) => `Was macht ${n}?`, assignIntro: (r, p) => `${r} ${p}. An laufenden Spielen bringt jede Betreuung mehr Einnahmen.`, rest: 'Frei geben', restNote: (v) => `+${v} Laune pro Tag`, workNote: (v) => `Arbeit kostet etwa ${fmt.dec(v)} Laune pro Tag.`, now: 'Gerade hier',
+    engineNote: (v) => `+${fmt.dec(v)} Punkte pro Tag`, careNote: (v) => `+${fmt.int(v)}\u00a0% Einnahmen`, engineLocked: 'Die Engine braucht mindestens das Hinterhofbüro.',
+    fireTitle: (n) => `${n} entlassen?`, fireText: (v) => (v ? `Kostet ${fmt.money(v)} Abfindung. Der Schreibtisch ist sofort frei.` : 'Die Kündigung läuft schon. Eine Abfindung fällt nicht an.'),
+  },
+  office: {
+    title: 'Räume', now: (name, rent) => `${name}, ${rent ? `${fmt.money(rent)} Miete pro Tag` : 'mietfrei'}`, next: (n) => `Als Nächstes: ${n}`, staff: (n) => (n === 1 ? '1 Schreibtisch' : `${n} Schreibtische`), projects: (n) => `${n} Projekte gleichzeitig`, rent: (r) => `${fmt.money(r)} Miete pro Tag`,
+    move: (fee) => `Umziehen für ${fmt.money(fee)}`, missing: (m) => `Dir fehlen ${fmt.money(m)}.`, top: 'Größer wird es nicht. Es sei denn, du kaufst die Straße.', unlocks: { yard: 'Platz für eine eigene Engine', loft: 'Großproduktionen möglich', house: 'Platz für ein ganzes Team' },
+  },
+  engine: {
+    title: 'Eigene Engine', intro: 'Punkte, die bleiben: Jede Stufe hilft allen künftigen Spielen.', locked: 'Dafür ist dein Zimmer zu klein. Mit dem Hinterhofbüro geht es los.', level: (n, max) => `Stufe ${n} von ${max}`, start: (p) => `Ausbauen, ${fmt.pts(p)}`, full: 'Fertig ausgebaut',
+    busy: (n, l) => `In Arbeit: ${n}, Stufe ${l}`, progress: (d, c) => `${fmt.points(Math.floor(d * 10) / 10)} von ${c} Punkten verbaut`, planned: (n) => `${fmt.pts(n)} eingeplant`, rate: (r) => `${fmt.dec(r)} pro Tag`, invest: (n) => `+${fmt.pts(n)}`,
+    parts: { tempo: [engineParts.tempo, (n) => `+${fmt.int(n * 8)}\u00a0% schneller bauen`], tests: [engineParts.tests, (n) => `−${fmt.int(n * 10)}\u00a0% Bugs beim Bau`], graphics: [engineParts.graphics, (n) => `+${fmt.dec(n * 1.5)} Qualität`], live: [engineParts.live, (n) => `−${fmt.int(n * 5)}\u00a0% Alterung`] },
+  },
+  gala: {
+    title: 'Goldener Joystick', season: (n) => `Saison ${n}`, inDays: (d) => `Verleihung in ${fmt.inDays(d)}`, intro: 'Es zählt das beste eigene Spiel, das in dieser Saison erschienen ist und am Abend noch live ist: der Schnitt aus Qualität und Reviews.', big: (v) => `Großproduktionen bekommen +${v}.`,
+    mine: (n) => `Dein Kandidat: „${n}“`, none: 'Noch kein eigenes Spiel aus dieser Saison.', prize: (l) => `Preisgeld: ${l.map((v) => fmt.money(v)).join(', ')}`, points: (s) => `${s} Punkte`,
+    place: ['', 'Gewonnen!', 'Platz 2', 'Platz 3', 'Leider kein Preis'], absent: 'Ohne dich gefeiert', won: (n, v) => `„${n}“ holt ${fmt.money(v)} Preisgeld.`, lost: 'Der Saal war sehr nett. Das Buffet auch.', absentText: 'Du hattest in dieser Saison kein eigenes Spiel am Start. Der Stuhl blieb leer.', next: 'Die nächste Saison läuft schon, und die Konkurrenz legt zu.', ok: 'Weiter',
   },
 
   board: { title: 'Pinnwand', trust: 'Vertrauen', trophies: 'Erfolge', count: (n, max) => `${n} von ${max}`, open: 'Erfolge ansehen', locked: 'Noch offen', day: (d) => `Tag ${fmt.int(d)}`, latest: (n) => `Zuletzt: ${n}` },
@@ -243,11 +318,17 @@ export const t = {
   hints: {
     start: (n) => `Leg dein erstes Projekt an. ${n} KI-Punkte liegen bereit, das reicht für ein ehrliches Mittelmaß.`,
     critter: 'Heute krabbelt etwas über den Schreibtisch. Bugs: draufhauen, das bringt Punkte. Trägt es eine Fahne mit Stern, ist es ein Feature. Lass es laufen.',
-    polish: 'Du kannst jetzt veröffentlichen. Mit einem Feinschliff vorher wird es noch etwas besser, wenn deine Hand ruhig ist.',
-    building: (min) => `Die Punkte werden Tag für Tag verbaut. Ab ${min} darfst du veröffentlichen, mehr heißt bessere Qualität.`,
-    ready: 'Du kannst jetzt veröffentlichen. Oder warten, bis alle Punkte verbaut sind. Beides ist eine Meinung.',
-    allBuilt: 'Alles verbaut. Veröffentlichen, oder noch Punkte nachlegen und später besser rauskommen.',
-    update: 'Jedes Spiel altert: Der Trend sinkt täglich. Ein Major-Update setzt das zurück, wenn es heil ankommt.',
+    polish: 'Während des Tests kannst du feilen. Mit einem Feinschliff vorher wird es noch etwas besser, wenn deine Hand ruhig ist.',
+    concept: 'Erst das Konzept, dann der Bau, dann der Test. Die Richtung kannst du gleich festlegen.',
+    building: 'Die Punkte werden Tag für Tag verbaut. Dabei entstehen Bugs, die im Test wieder verschwinden. Mehr Punkte heißt bessere Qualität und mehr Zeit.',
+    testing: 'Das Spiel wird getestet. Einmal am Tag kannst du selbst auf Bugjagd gehen, dann geht es schneller.',
+    ready: 'Du kannst jetzt veröffentlichen. Bugs, die noch drin sind, kosten Reviews. Weiter testen kostet Tage.',
+    hire: 'Es hat sich jemand beworben. Mitarbeiter bauen, testen oder betreuen laufende Spiele, wollen aber jeden Tag Geld.',
+    office: (cost) => `Für ${fmt.money(cost)} gibt es mehr Schreibtische und Platz für eine eigene Engine.`,
+    raise: (n) => `${n} will mehr Geld. Antworte, bevor die Konkurrenz es tut.`,
+    neglect: 'Mehr Spiele, als du allein schaffst: Um die kleinsten kümmert sich niemand, sie bringen nur die Hälfte. Teil jemanden dafür ein.',
+    bigGame: 'Du hast Leute und Platz für eine Großproduktion: viermal so viel Arbeit, viermal so viel Publikum.',
+    update: 'Jedes Spiel altert: Trend und Qualität sinken täglich. Ein Major-Update setzt das zurück, wenn es heil ankommt.',
     offer: 'Ein Kaufangebot! Es verfällt nach 3 Tagen. Beim Öffnen hält die Uhr an.',
     dilemma: 'Zwei Spielergruppen wollen das Gegenteil voneinander. Antworte, bevor sie es im Forum klären.',
     promise: 'Neu im Kopf: Du kannst im Devlog ein Feature versprechen. Bringt Spieler, kostet Punkte und vielleicht deinen Ruf.',
@@ -260,20 +341,18 @@ export const t = {
 
   projects: {
     title: 'In Arbeit', create: 'Neues Projekt', none: 'Kein Projekt in Arbeit.',
-    limit: (n) => `Mehr als ${n} Projekte gleichzeitig passen nicht in einen Kopf.`,
+    limit: (n) => `Mehr als ${n} Projekte gleichzeitig passen nicht in diese Räume.`,
     by: (name) => `mit ${name}`,
     progress: (done, planned) => `${fmt.points(done)} von ${fmt.points(planned)} Punkten verbaut`,
     rate: (r) => `${fmt.pts(r)} pro Tag`,
     qualityNow: 'Qualität jetzt', qualityDone: 'wenn fertig', notYet: 'noch nichts',
     invest: (n) => `+${fmt.pts(n)}`, investLabel: (n, name) => `${fmt.pts(n)} in ${name} stecken`,
-    release: 'Veröffentlichen', releaseEarly: 'Jetzt schon veröffentlichen',
+    release: 'Veröffentlichen',
     blocked: {
-      minPoints: (min) => `Veröffentlichen geht ab ${min} verbauten Punkten.`,
       slots: 'Alle Plätze belegt. Erst verkaufen, vom Markt nehmen oder Tarif erhöhen.',
     },
-    leftover: (n) => `${fmt.pts(n)} sind noch nicht verbaut und gehen verloren.`,
     discard: 'Verwerfen',
-    discardTitle: (name) => `„${name}“ verwerfen?`, discardText: 'Die eingeplanten Punkte sind weg. Die Idee war eh aus der Dusche.',
+    discardTitle: (name) => `„${name}“ verwerfen?`, discardText: 'Die eingeplanten Punkte sind weg, das Team hat wieder frei. Die Idee war eh aus der Dusche.',
   },
 
   games: {
@@ -291,7 +370,7 @@ export const t = {
     ageingNote: (days, rate) => `${fmt.days(days)} seit dem letzten Major, je −${fmt.dec(rate)}`,
     marketNote: (s) => `${fmt.percent(s)} des Genre-Publikums erreicht`,
     best: 'Bestseller', update: 'Update planen',
-    cooldown: (d) => `Nächstes Update in ${fmt.days(d)}`,
+    cooldown: (d) => `Nächstes Update in ${fmt.inDays(d)}`,
     betaRunning: 'Beta läuft. Ergebnis morgen.', betaReady: 'Beta-Ergebnis ansehen',
     broken: (r) => `Kaputt: ${r}`, rollback: 'Rollback', rollbackLeft: (d) => `Rollback noch ${fmt.days(d)} möglich`,
     rollbackGone: 'Rollback-Frist abgelaufen. Das nächste heile Update hebt die Qualität wieder.',
@@ -310,7 +389,7 @@ export const t = {
   },
 
   receipt: {
-    title: 'Kassenbon', perDay: 'pro Tag, Stand jetzt', upkeep: 'Miete und Kaffee', tier: (n) => `KI-Tarif ${n}`,
+    title: 'Kassenbon', perDay: 'pro Tag, Stand jetzt', upkeep: 'Strom und Kaffee', wages: (n) => `Löhne (${n})`, rent: 'Miete', tier: (n) => `KI-Tarif ${n}`,
     servers: 'Server', sum: 'Netto', goal: 'Nächstes Ziel', goalsDone: 'Alle Ziele erreicht. Du darfst jetzt schlafen.',
     footer: 'Vielen Dank für Ihren Einsatz',
   },
@@ -335,7 +414,7 @@ export const t = {
     intro: 'Spiele anderer Studios. Kaufen kostet Geld statt Punkte.', seller: (s) => `von ${s}`, open: 'Ansehen und bieten', perDay: 'Gewinn/Tag', trend: 'Trend', ask: 'Preis',
     dialog: (name) => `„${name}“ kaufen?`, from: (s) => `${s} schreibt:`, letter: 'Privatverkauf, keine Rücknahme, keine Garantie. Bugs sind Charakter.',
     price: 'Verlangt werden', projection: 'Schätzung: Gewinn, solange du es behältst', facts: 'Das bekommst du', age: 'Seit dem letzten großen Update', assistant: 'Gebaut mit',
-    resale: (d) => `Kaufangebote für ein gekauftes Spiel kommen frühestens nach ${fmt.days(d)}.`,
+    resale: (d) => `Kaufangebote für ein gekauftes Spiel kommen frühestens nach ${fmt.inDays(d)}.`,
     buy: (amount) => `Für ${fmt.money(amount)} kaufen`, blocked: { slots: 'Kein Live-Platz frei. Verkaufe ein Spiel, stell eins ein oder wechsle den Tarif.', cash: 'Dafür reicht die Kasse nicht.' },
     tag: 'Gekauft', later: 'Schließen',
   },
@@ -349,13 +428,16 @@ export const t = {
     next: 'Weiter', back: 'Zurück', skip: 'Überspringen', done: 'Alles klar', first: 'Erstes Projekt anlegen', replay: 'Tutorial ansehen',
     steps: {
       welcome: { title: 'Willkommen im Studio', text: (n) => `Das Studio bist du, ein Schreibtisch und ${fmt.money(n.cash)}. Zwei KI-Assistenten bauen deine Spiele, du triffst die Entscheidungen. Ziel: aus dem Kleingeld ein Vermögen machen.` },
+      studio: { title: (n) => (n.flat ? 'Alles auf einer Seite' : 'Alles zum Anfassen'), text: (n) => (n.flat ? 'Links deine Projekte, dein Team und deine Spiele, rechts KI-Karte, Kasse und Pinnwand. Lieber ein Zimmer zum Anfassen? Oben rechts schaltest du auf 3D um.' : 'Klick auf die Dinge im Raum. Ziehen dreht die Kamera, das Mausrad zoomt. Gelbe Energiezellen sind deine KI-Punkte: Zieh sie auf einen Monitor. Lieber ohne 3D? Oben rechts schaltest du auf 2D um.') },
       money: { title: 'Deine Zahlen', text: (n) => `Kasse, Einnahmen, Kosten und was pro Tag übrig bleibt. Ein Tag dauert ${n.seconds} Sekunden. Ist die Kasse ${fmt.days(n.grace)} lang im Minus, ist das Studio pleite.` },
       points: { title: 'KI-Punkte', text: (n) => `Damit baust du Spiele und Updates. Jeden Tag kommen ${n.perDay} dazu, bis die Karte voll ist. Geht das Geld aus, bringt ein Freelance-Job immer ein paar Dollar.` },
       patch: { title: 'Veröffentlichen oder testen?', text: () => 'Spiele altern. Updates halten sie am Leben, können aber etwas kaputt machen. Du siehst vorher, was, und wie wahrscheinlich.',
         options: (n) => [['Direkt veröffentlichen', 'Voller Hype, volles Risiko.'], ['Erst eine Beta', `Kostet ${fmt.pts(n.betaPoints)}, ${fmt.days(n.betaDays)} und Hype. Findet die meisten Fehler, nicht alle.`]] },
       sell: { title: 'Verkaufen oder behalten?', text: () => 'Ab und zu will jemand eines deiner Spiele kaufen. Dann zählen der Trend und deine Nerven. Verhandeln geht auch, und auf dem Marktplatz verkaufen andere Studios ihre Spiele.',
         options: () => [['Verkaufen', 'Geld sofort, Platz frei. Spiel und Recht auf Teil 2 sind weg.'], ['Behalten', 'Vielleicht mehr Geld, vielleicht eine Fortsetzung.']] },
-      start: { title: 'Hier geht es los', text: (n) => `Plane Punkte ein, warte, bis mindestens ${n.minPoints} verbaut sind, und veröffentliche. Wenn du etwas liest oder entscheidest, hält die Uhr an.` },
+      phases: { title: 'Ein Spiel braucht Zeit', text: () => 'Jedes Spiel geht durch Konzept, Produktion und Test. Du legst die Richtung fest, jagst Bugs und entscheidest, wann es gut genug ist.' },
+      team: { title: 'Allein geht nur der Anfang', text: () => 'Nach dem ersten Release kommen Bewerbungen. Mitarbeiter bauen schneller, finden Bugs und betreuen laufende Spiele. Sie wollen Lohn, Pausen und ab und zu Pizza.' },
+      start: { title: 'Hier geht es los', text: (n) => `Plane mindestens ${n.minPoints} Punkte ein und wähl eine Richtung. Wenn du etwas liest oder entscheidest, hält die Uhr an.` },
     },
   },
 
@@ -363,7 +445,8 @@ export const t = {
     title: 'Neues Projekt', name: 'Name', suggest: 'Andere Idee', genre: 'Genre', assistant: 'Assistent',
     points: 'KI-Punkte jetzt einplanen', pointsLeft: (n) => `Danach übrig: ${fmt.pts(n)}`,
     noPoints: 'Gerade keine Punkte frei. Du kannst später welche nachlegen.',
-    quality: 'Erwartete Qualität', duration: (d) => `Bauzeit etwa ${fmt.days(d)}`, tooFew: (min) => `Für einen Release braucht es mindestens ${min}.`,
+    quality: 'Erwartete Qualität', duration: (soon, clean) => `Fertig frühestens in ${fmt.inDays(soon)}, ohne Bugs in etwa ${clean}. Konzept, Bau und Test zusammen.`,
+    size: 'Umfang', normal: ['Normales Spiel', 'Bis 60 Punkte.'], big: ['Großproduktion', (b) => `Vierfaches Publikum, viermal so viele Punkte für dieselbe Qualität (${b.minPoints} bis ${b.maxPoints}). Kostet ${fmt.money(b.fee)}, Updates kosten doppelt.`], bigBlocked: { office: 'Braucht das Loft.', staff: (n) => `Braucht mindestens ${n} Leute im Team.`, cash: 'Dafür reicht die Kasse nicht.' }, bigFailed: 'Die Großproduktion geht gerade nicht.', tooFew: (min) => `Für einen Release braucht es mindestens ${min}.`,
     submit: 'Projekt starten', nameMissing: 'Ein Name muss sein. „Unbenannt 3“ gibt es schon.',
     facts: { audience: 'Publikum', income: 'Geld/Spieler', decline: 'Alterung' },
   },
@@ -430,7 +513,7 @@ export const t = {
 
   away: {
     title: 'Du warst weg', days: 'Vergangene Tage', income: 'Einnahmen', costs: 'Kosten', net: 'Netto', ok: 'Weiterarbeiten',
-    note: 'Es wurde nichts veröffentlicht und nichts verkauft. Angebote und Rollback-Fristen haben gewartet.',
+    note: 'Es wurde nichts veröffentlicht und nichts verkauft. Angebote, Bewerbungen und Fristen haben gewartet.',
     stopped: {
       cap: (max) => `Nach ${max} Tagen hat das Studio Feierabend gemacht.`,
       cash: 'Die Kasse war fast leer, darum blieb die Zeit vorher stehen.',
@@ -451,6 +534,54 @@ export const t = {
     cancel: 'Abbrechen', close: 'Schließen',
   },
 
+  look: {
+    title: 'Wie willst du spielen?', text: 'Dasselbe Spiel, derselbe Spielstand, nur anders gezeigt.', later: 'Umschalten geht jederzeit oben rechts.', label: 'Ansicht',
+    '3d': { short: '3D', name: '3D-Studio', note: 'Ein Zimmer zum Anklicken, mit Robotern und Mitarbeitern.' },
+    '2d': { short: '2D', name: '2D-Ansicht', note: 'Alles auf einer Seite. Übersichtlich und leicht für alte Rechner.' },
+  },
+
+  // the 3D studio
+  studio: {
+    loading: 'Das Studio wird aufgeschlossen …', closed: 'Noch zu', broken: 'KAPUTT', flyer: 'Flugblatt',
+    canvas: 'Dein Studio in 3D. Alles darin geht auch über die Knöpfe unten.', dock: 'Im Studio umsehen', closePanel: 'Schließen',
+    failed: 'Dein Browser mag gerade kein 3D. Hier ist alles in 2D.',
+    views: { overview: 'Überblick', projects: 'In Arbeit', team: 'Team', games: 'Spieleregal', market: 'Marktplatz', ai: 'KI-Karte', money: 'Kasse', board: 'Pinnwand', arcade: 'Automat', challenge: 'Challenge', log: 'Logbuch' },
+    signToggle: 'Schilder',
+    // anchor: [text, action, id]
+    signs: {
+      shelf: ['Spieleregal', 'view', 'games'], stall: ['Marktplatz', 'view', 'market'], board: ['Pinnwand', 'view', 'board'], servers: ['KI-Tarif', 'open-tier', ''],
+      arcade: ['Automat', 'open-arcade', ''], calendar: ['Challenge', 'open-challenge', ''], till: ['Kasse', 'view', 'money'], charger: ['KI-Punkte', 'view', 'ai'],
+      staff: ['Team', 'view', 'team'], engine: ['Engine', 'view', 'team'],
+      phone: ['Freelance', 'freelance', ''], notepad: ['Neues Projekt', 'new-project', ''],
+    },
+    marks: { offer: (a) => `Angebot: ${a}`, release: 'Fertig. Veröffentlichen?', direction: 'Richtung wählen', hunt: (n) => `${n === 1 ? '1 Bug' : `${n} Bugs`}: jagen`, bugs: (n) => `Bereit, noch ${n === 1 ? '1 Bug' : `${n} Bugs`}`, applied: (n, r) => `Bewerbung: ${n}, ${r}`, raise: (n) => `${n} will mehr Geld`, idle: (n) => `${n} hat nichts zu tun`, points: 'Braucht Punkte', start: 'Hier anfangen', beta: 'Beta-Ergebnis', broken: 'Kaputt!', dilemma: 'Streit unter Spielern', bug: 'Da krabbelt was' },
+    desk: 'Freier Schreibtisch', engine: 'Eigene Engine', staff: (n, r, task) => `${n}, ${r}: ${task}`, gala: 'Preisverleihung',
+    figures: { happy: ['Läuft.', 'Schönes Büro. Besonders der Teil mit dem Stuhl.', 'Ich sag nur: Unterordner.'], tired: ['Kaffee. Bitte. Sofort.', 'Ich blinzle nur etwas länger.', 'Gibt es Pizza?'], idle: ['Ich räume den Desktop auf.', 'Gibt es was zu tun?', 'Pause ist auch Arbeit.'] },
+    phases: { concept: 'Konzept', test: 'Test', bugs: (n) => (n === 1 ? '1 Bug' : `${n} Bugs`), choose: 'Richtung?' },
+    locked: 'Gehört zum nächsten KI-Tarif', clock: 'Uhr anhalten oder weiterlaufen lassen', charger: 'KI-Punkte ansehen',
+    cell: 'KI-Punkte: auf einen Monitor oder das Telefon ziehen', cellWorth: (n) => `1 Zelle = ${fmt.pts(n)}`,
+    dropHint: 'Auf einen Monitor oder das Telefon damit', dropNo: 'Passt hier nicht', dropInvest: (n, name) => `${fmt.pts(n)} in „${name}“ stecken`,
+    phone: 'Freelance-Job annehmen', stamp: (name) => `„${name}“ veröffentlichen`, stampIdle: 'Release-Stempel',
+    stampEmpty: 'Noch nichts fertig, was man abstempeln könnte.', stampBoth: 'Zwei fertige Spiele. Welches, sagst du am Monitor.',
+    radio: (on) => (on ? 'Musik aus' : 'Musik an'), lamp: 'Lampe', window: 'Jalousie', mug: 'Schluck Kaffee', duck: 'Quietscheente fragen', chair: 'Eine Runde drehen', plant: 'Pflanze gießen, sagen wir mal', vacuum: 'Staubsauger anfeuern',
+    paper: 'Papierball: nach hinten ziehen und loslassen', basket: (best) => (best ? `Papierkorb, Rekord: ${best} am Stück` : 'Papierkorb'),
+    paperHint: 'Den Papierball auf dem Tisch nach hinten ziehen, zielen, loslassen.', throwHint: 'Loslassen zum Werfen',
+    streak: (n, best) => (n === 1 ? 'Drin!' : `${n} am Stück${n === best ? ', Rekord!' : '!'}`), streakOver: (n) => `Serie vorbei bei ${n}.`,
+    robots: {
+      careful: { idle: ['Ich habe nichts zu tun und fühle mich gründlich.', 'Soll ich etwas testen? Irgendwas?', 'Ich habe deinen Code gelesen. Wir reden später.', 'Bereit. Ohne Eile.'], busy: ['Moment, ich prüfe noch das Prüfen.', 'Das wird gut. Langsam, aber gut.', 'Ich habe drei Rückfragen und eine Fußnote.'] },
+      fast: { idle: ['Fertig! Womit? Egal!', 'Gib mir Punkte, ich baue sofort los.', 'Ich könnte in fünf Minuten ein MMO bauen. Vielleicht.', 'Langweilig. Sehr schnell langweilig.'], busy: ['Kompiliert! Glaube ich!', 'Tests? Die spielen das doch alle.', 'Schon fast fertig, seit eben!'] },
+    },
+    wisdom: ['Quak. Hast du es schon aus- und wieder eingeschaltet?', 'Quak. Erklär mir die Zeile noch mal. Langsam.', 'Quak. Es liegt nie am Compiler.', 'Quak. Das ist kein Bug, das ist eine Preiserhöhung.', 'Quak. Freitags veröffentlicht man nicht.', 'Quak. Eine Beta kostet Punkte. Keine Beta auch.'],
+    sips: ['Kalt. Aber es zählt.', 'Schmeckt nach Abgabetermin.', 'Koffein ist auch ein Framework.'],
+    plants: ['Raschelt. Lebt also.', 'Sie wächst schneller als deine Reviews.', 'Aus Plastik. Trotzdem durstig.'],
+    vacuums: ['Findet auch keine Bugs, gibt sich aber Mühe.', 'Brumm. Neue Bestzeit.', 'Hat mehr Kilometer als du Zeilen.'],
+    arcade: {
+      sign: 'SPIEL MICH', label: 'Automat: deine Spiele selbst spielen', empty: 'Noch kein Spiel', emptyNote: 'Erst eins veröffentlichen', insert: 'Münze gespart. Los.',
+      title: 'Spielautomat', intro: 'Hier laufen deine eigenen Spiele. Die Uhr im Studio wartet so lange.', none: 'Der Automat ist leer. Veröffentliche ein Spiel, dann steht es hier zum Spielen.',
+      best: (n) => `Rekord ${fmt.int(n)}`, noBest: 'Noch kein Rekord', play: 'Spielen', back: 'Anderes Spiel', record: (n) => `Neuer Rekord: ${fmt.int(n)}`, failed: 'Das Spiel startet nicht. Bug oder Feature, schwer zu sagen.',
+    },
+  },
+
   events: {
     released: (p) => `„${p.name}“ ist live: ${fmt.int(p.players)} Spieler zum Start, Qualität ${fmt.int(p.quality)}.`,
     polished: (p) => `Feinschliff an „${p.name}“ sitzt: +${p.bonus} Qualität.`,
@@ -459,7 +590,22 @@ export const t = {
     featureSquashed: (p) => `Das war kein Bug, das war ein Feature: −${p.trust} Vertrauen.`,
     featureSafe: (p) => `Ein Feature hat es über den Schreibtisch geschafft: +${p.trust} Vertrauen.`,
     retired: (p) => `„${p.name}“ vom Markt genommen. Es hat dir insgesamt ${fmt.money(p.earned)} gebracht.`,
-    projectReady: (p) => `„${p.name}“ läuft auf deinem Rechner. Reif für den Release.`,
+    projectReady: (p) => `„${p.name}“ ist durch den Pflichttest. ${p.bugs ? `Noch ${p.bugs === 1 ? '1 Bug' : `${p.bugs} Bugs`} bekannt.` : 'Keine Bugs mehr bekannt.'}`,
+    conceptReady: (p) => `Das Konzept für „${p.name}“ steht. Jetzt fehlt die Richtung.`,
+    testStarted: (p) => `„${p.name}“ ist gebaut und geht in den Test: ${p.bugs === 1 ? '1 Bug' : `${p.bugs} Bugs`}.`,
+    office: (p) => `Umgezogen: ${offices[p.office]}. Die Kartons sind beschriftet, leider alle mit „Diverses“.`,
+    hired: (p) => `${p.name} fängt an: ${roles[p.role].name}.`,
+    dismissed: (p) => `${p.name} hat den Schreibtisch geräumt.`,
+    applied: (p) => `${p.name} bewirbt sich: ${roles[p.role].name}.`,
+    pizza: () => 'Pizza für alle. Die mit Ananas blieb übrig.',
+    raised: (p) => `${p.name} bekommt jetzt ${fmt.money(p.wage)} pro Tag.`,
+    raiseRefused: (p) => `${p.name} hat gekündigt und geht in ${fmt.inDays(p.days)}.`,
+    levelUp: (p) => `${p.name} ist jetzt Stufe ${p.level} und will ${fmt.money(p.wage)} pro Tag.`,
+    tired: (p) => `${p.name} ist völlig müde und schafft nur noch die Hälfte.`,
+    quit: (p) => `${p.name} hat hingeschmissen. Es gab wohl zu wenig Pausen.`,
+    poached: (p) => `${p.name} arbeitet jetzt bei der Konkurrenz.`,
+    engineDone: (p) => `Engine: ${engineParts[p.part]} ist jetzt Stufe ${p.level}.`,
+    gala: (p) => (p.place && p.place <= 3 ? `Goldener Joystick: Platz ${p.place} für „${p.name}“, ${fmt.money(p.prize)}.` : 'Der Goldene Joystick ging an andere.'),
     patchGood: (p) => `${updates[p.type].name} für „${p.name}“ ist heil angekommen.`,
     patchBroken: (p) => `„${p.name}“: ${broken[p.regression]}`,
     rolledBack: (p) => `Rollback für „${p.name}“. Die Reviews erinnern sich trotzdem.`,
@@ -489,7 +635,7 @@ export const t = {
     promiseCut: (p) => `„${promises[p.size].name}“ für „${p.name}“ gestrichen. Vertrauen jetzt ${fmt.int(p.trust)}.`,
     sequelVerdict: (p) => `${p.reviews < -0.5 ? `Fans von „${p.of}“ hatten mehr erwartet` : `Fans von „${p.of}“ sind zufrieden`}: ${fmt.signed(p.reviews)} Reviews für „${p.name}“.${p.moved ? ` ${fmt.int(p.moved)} Spieler sind umgezogen.` : ''}`,
     sequelLost: (p) => `Der Name „${p.of}“ gehört jetzt ${buyers[p.buyer]}. Mit „${p.name}“ endet die Reihe.`,
-    rival: (p) => `${p.studio} kündigt „${p.name}“ an: ${genres[p.genre].name}, in ${fmt.days(p.days)}.`,
+    rival: (p) => `${p.studio} kündigt „${p.name}“ an: ${genres[p.genre].name}, in ${fmt.inDays(p.days)}.`,
     rivalFlop: (p) => `„${p.name}“ von ${p.studio} ist gefloppt. Du hast natürlich nie gezittert.`,
     rivalOut: (p) => `„${p.name}“ schlägt ein. ${p.hit ? `${p.hit === 1 ? 'Eines deiner Spiele verliert' : `${p.hit} deiner Spiele verlieren`} ${fmt.int(p.loss)}\u00a0% Spieler.` : p.held ? 'Deine Spieler bleiben, du hast gerade etwas Neues.' : 'Dich trifft es nicht.'}`,
     rivalOver: (p) => `Der Rummel um das Genre ${genres[p.genre].name} ist vorbei.`,
@@ -502,6 +648,6 @@ export const t = {
       const text = { core: `${who.core[0]} jubeln über „${p.name}“.`, casual: `${who.casual[0]} jubeln über „${p.name}“.`, bothGood: `Kompromiss für „${p.name}“ hält. Alle leicht unzufrieden, also perfekt.`, bothBad: `Der Kompromiss für „${p.name}“ ärgert beide Seiten.`, ignore: `Streit um „${p.name}“ ausgesessen.` }[p.outcome];
       return `${text} Reviews ${fmt.signed(p.reviews)}, Spieler ${fmt.signed(p.players)}\u00a0%.`;
     },
-    goal: (p) => `Ziel erreicht: ${fmt.money(p.amount)}. ${['Die Miete steht.', 'Vierstellig. Mama ist beruhigt.', 'Das ist jetzt offiziell ein Studio.', 'Jemand hat „Imperium“ gesagt.', 'Ein Vermögen. Das war der Plan.'][p.index] ?? ''}`,
+    goal: (p) => `Ziel erreicht: ${fmt.money(p.amount)}. ${['Die Miete steht.', 'Vierstellig. Mama ist beruhigt.', 'Das ist jetzt offiziell ein Studio.', 'Jemand hat „Imperium“ gesagt.', 'Ein Vermögen. Das war der Plan.', 'Eine halbe Million. Der Steuerberater schickt Blumen.', 'Zwei Millionen. Es gibt jetzt einen Obstkorb.'][p.index] ?? ''}`,
   },
 };

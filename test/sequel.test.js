@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { ready } from './fixtures/ready.js';
 import { readFileSync } from 'node:fs';
 import { BALANCE as B } from '../src/config/balance.js';
 import { RIVAL_GAMES, RIVAL_LAUNCHES } from '../src/config/rivals.js';
@@ -16,7 +17,7 @@ function hit(seed = 5, genre = 'roguelike') {
   const s = E.createState(seed);
   Object.assign(s, { tier: 'pro', cash: 5000, points: 40, nextOfferDay: 9999, nextDilemmaDay: 9999, nextFashionDay: 9999, nextRivalDay: 9999 });
   E.createProject(s, { name: 'Eins', genre, assistant: 'careful' });
-  s.projects[0].planned = s.projects[0].done = 20;
+  ready(s.projects[0]);
   E.releaseProject(s, s.projects[0].id);
   for (let i = 0; i < 10; i++) E.tickDay(s);
   s.games[0].reviews = 80;
@@ -26,7 +27,7 @@ function sequel(seed, points = 30) {
   const { s, g } = hit(seed);
   const { id } = E.createProject(s, { name: 'Eins 2', genre: 'party', assistant: 'careful', sequelOf: g.id });
   const p = s.projects[0];
-  p.planned = p.done = points;
+  ready(p, points);
   return { s, g, p, id };
 }
 

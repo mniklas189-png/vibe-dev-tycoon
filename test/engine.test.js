@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { ready } from './fixtures/ready.js';
 import { BALANCE as B } from '../src/config/balance.js';
 import * as E from '../src/core/engine.js';
 import * as F from '../src/core/formulas.js';
@@ -18,7 +19,8 @@ const days = (state, n) => { for (let i = 0; i < n; i++) E.tickDay(state); };
 function studio(seed = 7, points = 10) {
   const s = E.createState(seed);
   const { id } = E.createProject(s, { name: 'Test', genre: 'roguelike', assistant: 'careful', points });
-  while (s.projects[0].done < Math.min(points, 10)) E.tickDay(s);
+  ready(s.projects[0], points);
+  s.cash = 30;
   assert.ok(E.releaseProject(s, id).ok);
   s.points = 10;
   return { s, g: s.games[0] };
@@ -45,7 +47,7 @@ test('reference case cooling: offer and holding are worth about the same', () =>
 test('reference case growing: holding is worth about twice the offer', () => {
   const g = reference(24, 5);
   near(F.offerValue(24, 5), 216, 0.01);
-  near(F.holdValue(g).total, 490, 35);
+  near(F.holdValue(g).total, 440, 35);
   assert.ok(F.projection(g).low > 216 * 1.5);
 });
 
@@ -57,20 +59,28 @@ test('trend is clamped and explained by its parts', () => {
   near(p.quality + p.reviews + p.ageing + p.mood + p.market, p.total, 1e-9);
 });
 
-test('project: points are worked off per day, release needs 6 points and a free slot', () => {
+test('project: concept, production and test take their time, release needs all three and a free slot', () => {
   const s = E.createState(1);
   const { id } = E.createProject(s, { name: '  Pixelwurst ', genre: 'puzzle', assistant: 'careful', points: 10 });
   assert.equal(s.points, 0);
   assert.equal(s.projects[0].name, 'Pixelwurst');
-  days(s, 2);
-  assert.equal(E.releaseProject(s, id).error, 'minPoints');
-  days(s, 1);
-  assert.equal(s.projects[0].done, 6);
-  const [lo, hi] = F.qualityRange(6);
+  days(s, 4);
+  assert.equal(s.projects[0].phase, 'concept', 'waits for the decision');
+  assert.equal(E.releaseProject(s, id).error, 'concept');
+  assert.ok(E.chooseDirection(s, id, 'scope').ok);
+  assert.equal(E.chooseDirection(s, id, 'polish').ok, false, 'only once');
+  days(s, 5);
+  assert.equal(s.projects[0].done, 10);
+  assert.equal(s.projects[0].phase, 'test');
+  assert.equal(E.releaseProject(s, id).error, 'testing');
+  days(s, B.dev.testDays);
+  const [lo, hi] = F.qualityRange(10);
   assert.ok(E.releaseProject(s, id).ok);
   assert.ok(s.games[0].quality >= lo && s.games[0].quality <= hi);
   s.games.push({ ...s.games[0], id: 99 });
-  s.projects.push({ id: 50, name: 'x', genre: 'puzzle', assistant: 'fast', planned: 9, done: 9, variation: 0 });
+  s.points = 10;
+  E.createProject(s, { name: 'x', genre: 'puzzle', assistant: 'fast' });
+  ready(s.projects[0]).id = 50;
   assert.equal(E.releaseProject(s, 50).error, 'slots');
 });
 
@@ -184,13 +194,13 @@ test('beta finds a bug: fix costs one point and removes it', () => {
   const { s, g } = studio();
   force(g, 'major', { broken: true, betaFinds: true });
   E.startBeta(s, g.id, 'major');
-  assert.equal(s.points, 10 - 5 - 2);
+  assert.equal(s.points, 10 - B.updates.major.points - B.beta.points);
   assert.equal(E.releaseBeta(s, g.id).ok, false, 'not before the beta is over');
   days(s, 1);
   assert.equal(g.beta.status, 'found');
   const points = s.points;
   const { report } = E.releaseBeta(s, g.id, { fix: true });
-  assert.equal(s.points, points - 1);
+  assert.equal(s.points, points - B.beta.fixPoints);
   assert.equal(report.broken, false);
   assert.equal(report.betaResult, 'fixed');
 });

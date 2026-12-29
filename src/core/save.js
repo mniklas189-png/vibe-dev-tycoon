@@ -2,7 +2,7 @@
 import { BALANCE as B, REGRESSIONS, TOPICS } from '../config/balance.js';
 import { ASSISTANTS } from '../config/assistants.js';
 import { nextRandom } from './rng.js';
-import { SAVE_VERSION, newsFields, worldFields, deskFields, rollPromises } from './engine.js';
+import { SAVE_VERSION, newsFields, worldFields, deskFields, companyFields, projectFields, rollPromises } from './engine.js';
 
 export const SAVE_KEY = 'vibe-dev-tycoon';
 
@@ -27,6 +27,11 @@ const migrations = {
   },
   // 4: finishing touch, bugs on the desk
   3: (s) => ({ ...s, ...deskFields(s.seed), projects: s.projects.map((p) => ({ ...p, polish: null })) }),
+  // 5: concept and test phase, employees, rooms, engine, award show. Projects keep the state they were in.
+  4: (s) => ({
+    ...s, ...companyFields(s.seed, s.day),
+    projects: s.projects.map((p) => ({ ...p, ...projectFields(), ...(p.done >= p.planned && p.done >= B.build.minPoints ? { phase: 'test', tested: B.dev.testDays } : { phase: 'production' }) })),
+  }),
 };
 
 export function serialize(state, now) {
@@ -70,6 +75,9 @@ function isValid(s) {
       && (p.promise === null || (has(B.promises, p.promise.size) && num(p.promise.wish, p.promise.spent) && typeof p.promise.ready === 'boolean'))
       && (p.sequel === null || (typeof p.sequel?.of === 'string' && num(p.sequel.gameId, p.sequel.series, p.sequel.part, p.sequel.fans, p.sequel.expected))))
     && s.projects.every((p) => p.polish === null || (num(p.polish?.cuts, p.polish.bonus) && typeof p.polish.over === 'boolean' && (p.polish.over || p.polish.cuts < B.polish.length)))
+    && s.projects.every((p) => ['concept', 'production', 'test'].includes(p.phase) && num(p.conceptLeft, p.tested, p.bugs, p.craft, p.buzz) && nullOrNum(p.huntDay)
+      && typeof p.big === 'boolean' && (p.direction === null || has(B.directions, p.direction)))
+    && validCompany(s)
     && num(s.world?.rng, s.nextRivalDay, s.desk?.rng)
     && (s.critter === null || (num(s.critter?.id, s.critter.at) && has(B.critter.kinds, s.critter.kind)))
     && (s.rival === null || (has(B.genres, s.rival?.genre) && typeof s.rival.name === 'string' && typeof s.rival.studio === 'string'
@@ -87,6 +95,20 @@ function isValid(s) {
       && typeof l.tried === 'boolean' && typeof l.game?.name === 'string' && has(B.genres, l.game.genre) && has(ASSISTANTS, l.game.assistant)
       && num(l.game.quality, l.game.reviews, l.game.players, l.game.daysSinceMajor, l.game.majors, l.game.mood))
     && s.log.every((l) => typeof l.key === 'string' && num(l.day) && !!l.params);
+}
+
+const validPerson = (m) => typeof m?.name === 'string' && has(B.staff.roles, m.role) && has(B.traits, m.trait) && num(m.id, m.level, m.wage, m.look);
+const validRivals = (list) => Array.isArray(list) && list.every((r) => typeof r?.name === 'string' && typeof r.studio === 'string' && num(r.score));
+function validCompany(s) {
+  const e = s.engine;
+  return num(s.hr?.rng, s.galaWins) && nullOrNum(s.pizzaDay) && !!B.offices[s.office]
+    && Array.isArray(s.staff) && s.staff.every((m) => validPerson(m) && num(m.mood, m.xp, m.hiredDay) && nullOrNum(m.leavesDay)
+      && (m.raise === null || num(m.raise?.wage, m.raise.untilDay)) && (m.task === null || m.task === 'engine' || [...s.projects, ...s.games].some((x) => x.id === m.task)))
+    && Array.isArray(s.applicants) && s.applicants.every((a) => validPerson(a) && num(a.expiresDay))
+    && !!e?.levels && Object.keys(B.engine.parts).every((k) => Number.isInteger(e.levels[k]) && e.levels[k] >= 0 && e.levels[k] <= B.engine.costs.length)
+    && (e.part === null || has(B.engine.parts, e.part)) && num(e.planned, e.done)
+    && num(s.gala?.season, s.gala.day) && validRivals(s.gala.rivals)
+    && (s.galaResult === null || (num(s.galaResult?.season, s.galaResult.prize) && nullOrNum(s.galaResult.place) && nullOrNum(s.galaResult.score) && validRivals(s.galaResult.rivals)));
 }
 
 function validGame(g) {

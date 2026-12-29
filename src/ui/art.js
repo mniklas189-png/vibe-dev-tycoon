@@ -12,7 +12,7 @@ function random(seed) {
   };
 }
 
-const INK = {
+export const INK = {
   puzzle: ['#f2b632', '#16211f', '#fdf3d6'],
   roguelike: ['#8f2d2a', '#1d1413', '#f0c9a8'],
   party: ['#2f7fb8', '#f7f8f4', '#ffd23f'],

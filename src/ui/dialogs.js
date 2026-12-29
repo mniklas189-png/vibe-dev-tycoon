@@ -2,9 +2,10 @@
 import { BALANCE as B, TROPHIES } from '../config/balance.js';
 import { ASSISTANTS } from '../config/assistants.js';
 import * as F from '../core/formulas.js';
-import { budget, betaForecast, bidBlock, sequelBlock, sellsRights, seriesOf } from '../core/engine.js';
+import { bigBlock, budget, betaForecast, bidBlock, sequelBlock, sellsRights, seriesOf } from '../core/engine.js';
 import { t, fmt, esc } from './text.js';
 import { cover } from './art.js';
+import { taskText } from './desk.js';
 
 const btn = (action, label, { id = '', cls = '', disabled = false, extra = '' } = {}) =>
   `<button type="button" class="btn ${cls}" data-action="${action}" data-id="${id}"${disabled ? ' disabled' : ''} ${extra}>${label}</button>`;
@@ -15,33 +16,49 @@ const findGame = (state, id) => state.games.find((g) => g.id === id);
 const pitch = (name) => Object.values(t.ideas).flat().find(([n]) => n === name)?.[1] ?? '';
 
 // Dialogs that must be answered: Escape does not close them.
-export const MANDATORY = new Set(['over', 'damaged', 'otherTab', 'result']);
+export const MANDATORY = new Set(['over', 'damaged', 'otherTab', 'result', 'look']);
 
-// The guided tour: each step may point at one part of the desk.
+// The guided tour: each step may point at one part of the desk. view: the panel that shows it in the 3D studio.
 export const TOUR = [
   { id: 'welcome' },
+  { id: 'studio' },
   { id: 'money', target: '.figures' },
-  { id: 'points', target: '.punchcard' },
+  { id: 'points', target: '.punchcard', view: 'ai' },
+  { id: 'phases' },
+  { id: 'team' },
   { id: 'patch' },
   { id: 'sell' },
-  { id: 'start', target: '[data-action=new-project]' },
+  { id: 'start', target: '#work [data-action=new-project]', view: 'projects' },
 ];
 
 export function dialogHtml(state, d) {
   return views[d.kind]?.(state, d) ?? null;
 }
 
+const PICTURES = {
+  '3d': `<svg viewBox="0 -12 160 96" aria-hidden="true"><path d="M80 10 146 40 80 78 14 40Z" fill="#b8723c"/><path d="M14 40V20L80 -8V10Z" fill="#d9c7a2"/><path d="M146 40V20L80 -8V10Z" fill="#efdcb8"/><path d="M96 9l20 9v14l-20-9z" fill="#7fb4e0"/><path d="M80 34 112 48 84 63 52 49Z" fill="#e0a05e"/><path d="M52 49v9l32 14v-9zM112 48v9L84 72v-9z" fill="#7a4724"/><path d="M80 39 100 48 84 56 64 48Z" fill="#1d5a4f"/><path d="M34 26l12-5v26l-12-6z" fill="#ffd23f"/><circle cx="96" cy="44" r="4" fill="#e0483c"/></svg>`,
+  '2d': `<svg viewBox="0 0 160 96" aria-hidden="true"><path d="M8 6h144v84H8z" fill="#1d5a4f"/><path d="M8 6h144v12H8z" fill="#0d322c"/><g fill="#f7f8f4"><path d="M16 26h54v26H16zM16 58h54v24H16zM76 26h34v56H76zM116 50h28v32h-28z"/></g><path d="M116 26h28v18h-28z" fill="#ffd23f"/><path d="M21 32h26M21 38h38M21 64h22M21 70h40M81 32h20M81 38h24M81 44h16M121 56h16M121 62h18M121 68h12" stroke="#16211f" stroke-width="2.5"/><path d="M21 45h20" stroke="#e0483c" stroke-width="4"/></svg>`,
+};
+
 const views = {
-  tour(state, { step }) {
+  // Asked once per browser, the switch in the header changes it any time.
+  look() {
+    const L = t.look;
+    return `<div class="sheet look">${title(L.title)}<p>${L.text}</p>
+      <div class="looks">${['3d', '2d'].map((id) => `<button type="button" class="btn" data-action="mode" data-id="${id}"${id === '3d' ? ' data-focus' : ''}>${PICTURES[id]}<strong>${L[id].name}</strong><span>${L[id].note}</span></button>`).join('')}</div>
+      <p class="aside">${L.later}</p></div>`;
+  },
+
+  tour(state, { step, flat = false }) {
     const T = t.tour;
     const { title: head, text, options } = T.steps[TOUR[step].id];
     const facts = {
       cash: B.start.cash, seconds: B.time.secondsPerDay, grace: B.debt.graceDays, perDay: B.tiers[state.tier].pointsPerDay,
-      betaPoints: B.beta.points, betaDays: B.beta.days, minPoints: B.build.minPoints,
+      flat, betaPoints: B.beta.points, betaDays: B.beta.days, minPoints: B.build.minPoints,
     };
     const last = step === TOUR.length - 1;
     const fresh = !state.projects.length && !state.games.length;
-    return `<div class="sheet tour"><p class="aside">${T.progress(step + 1, TOUR.length)}</p>${title(head)}<p>${text(facts)}</p>
+    return `<div class="sheet tour"><p class="aside">${T.progress(step + 1, TOUR.length)}</p>${title(typeof head === 'function' ? head(facts) : head)}<p>${text(facts)}</p>
       ${options ? `<div class="pair">${options(facts).map(([name, note]) => `<p><strong>${name}</strong>${note}</p>`).join('')}</div>` : ''}
       <div class="actions">${last ? btn('tour-end', fresh ? T.first : T.done, { cls: 'primary' }) : btn('tour-next', T.next, { cls: 'primary' })}
         ${step > 0 ? btn('tour-back', T.back) : ''}${last ? '' : btn('close', T.skip, { cls: 'quiet' })}</div></div>`;
@@ -49,9 +66,12 @@ const views = {
 
   newProject(state, d) {
     const N = t.newProject;
-    const max = Math.floor(state.points);
-    const range = d.points > 0 ? fmt.range(F.qualityRange(d.points)) : '–';
-    const days = Math.ceil(d.points / F.buildRate(state.tier, d.assistant));
+    const max = Math.floor(Math.min(state.points, F.maxPoints(d)));
+    const points = Math.min(d.points, max); // the size can change after the slider was moved
+    const plan = { id: null, planned: points, done: 0, phase: 'concept', conceptLeft: F.conceptDays(d.big), direction: null, assistant: d.assistant, big: !!d.big, bugs: 0, tested: 0 };
+    const range = points > 0 ? fmt.range(F.qualityRange(points, d.big, F.extraQuality(state, plan))) : '–';
+    const days = F.daysLeft(state, plan);
+    const noBig = bigBlock(state);
     const factor = (v) => `×${fmt.factor(v)}`;
     const old = d.sequelOf ? findGame(state, d.sequelOf) : null;
     if (d.sequelOf && (!old || sequelBlock(state, old))) return null;
@@ -64,12 +84,30 @@ const views = {
       ${old ? '' : `<fieldset><legend>${N.genre}</legend><div class="choices genres">${Object.entries(B.genres).map(([id, g]) => `
         <label class="choice"><input type="radio" name="genre" value="${id}"${d.genre === id ? ' checked' : ''}><span><strong>${t.genres[id].name}</strong><span class="blurb">${t.genres[id].blurb}</span>${state.fashion?.genre === id ? `<b class="hot">${t.fashion.tag(B.fashion.bonus)}</b>` : ''}${rivalTag(id)}
           <small>${N.facts.audience} ${factor(g.audience)}, ${N.facts.income} ${factor(g.income)}, ${N.facts.decline} ${factor(g.decline)}</small></span></label>`).join('')}</div></fieldset>`}
+      ${state.office >= B.big.office - 1 ? `<fieldset><legend>${N.size}</legend><div class="choices">
+        <label class="choice"><input type="radio" name="big" value=""${d.big ? '' : ' checked'}><span><strong>${N.normal[0]}</strong>${N.normal[1]}</span></label>
+        <label class="choice"><input type="radio" name="big" value="1"${d.big ? ' checked' : ''}${noBig ? ' disabled' : ''}><span><strong>${N.big[0]}</strong>${N.big[1](B.big)}${noBig ? `<small>${noBig === 'staff' ? N.bigBlocked.staff(B.big.staff) : N.bigBlocked[noBig]}</small>` : ''}</span></label></div></fieldset>` : ''}
+      ${d.failed ? `<p class="error" role="alert">${N.bigFailed}</p>` : ''}
       <fieldset><legend>${N.assistant}</legend><div class="choices">${Object.values(ASSISTANTS).map((a) => `
         <label class="choice"><input type="radio" name="assistant" value="${a.id}"${d.assistant === a.id ? ' checked' : ''}><span><strong>${esc(a.name)}</strong>${t.assistant(a)}</span></label>`).join('')}</div></fieldset>
-      ${max > 0 ? `<label class="field"><span>${N.points}: <b class="mono">${d.points}</b></span><input name="points" type="range" min="0" max="${max}" value="${d.points}"><small>${N.pointsLeft(max - d.points)}</small></label>` : `<p>${N.noPoints}</p>`}
+      ${max > 0 ? `<label class="field"><span>${N.points}: <b class="mono">${points}</b></span><input name="points" type="range" min="0" max="${max}" value="${points}"><small>${N.pointsLeft(Math.floor(state.points) - points)}</small></label>` : `<p>${N.noPoints}</p>`}
       <dl class="pairs">${row(N.quality, range)}</dl>
-      <p class="aside">${d.points < B.build.minPoints ? N.tooFew(fmt.pts(B.build.minPoints)) : N.duration(days)}</p>
+      <p class="aside">${points < F.minPoints(plan) ? N.tooFew(fmt.pts(F.minPoints(plan))) : N.duration(days.soon, days.clean)}</p>
       <div class="actions"><button type="submit" class="btn primary">${N.submit}</button>${btn('close', t.system.cancel, { cls: 'quiet' })}</div></form>`;
+  },
+
+  // The canvas inside [data-live] belongs to the running mini-game, morph() leaves it alone.
+  arcade(state, d) {
+    const X = t.studio.arcade;
+    const g = d.gameId ? findGame(state, d.gameId) : null;
+    if (g) {
+      return `<div class="sheet arcade">${title(esc(g.name))}<div id="arcade-game" data-live></div>
+        <p class="mono" aria-live="polite">${d.note ?? ''}</p>
+        <div class="actions">${btn('open-arcade', X.back)}${btn('close', t.system.close, { cls: 'quiet' })}</div></div>`;
+    }
+    return `<div class="sheet">${title(X.title)}<p>${state.games.length ? X.intro : X.none}</p>
+      ${state.games.length ? `<div class="cartridges">${state.games.map((x) => `<article><div class="picture">${cover(x.id, x.genre)}</div><div><h3>${esc(x.name)}</h3><p>${t.genres[x.genre].name}</p><p class="mono">${d.best?.[x.id] ? X.best(d.best[x.id]) : X.noBest}</p></div>${btn('play-game', X.play, { id: x.id, cls: 'primary' })}</article>`).join('')}</div>` : ''}
+      <div class="actions">${btn('close', t.system.close, { cls: 'quiet' })}</div></div>`;
   },
 
   // stage: 'aim' while the blade moves, then 'hit' or 'miss'. round: the cut on show, at: where it went.
@@ -101,7 +139,8 @@ const views = {
     const pick = (list, n) => list[(g.id * 7 + n) % list.length];
     const lines = [
       l.wish && X.wish(l.wish), l.fashion && X.fashion(l.fashion), l.fans && X.fans(l.fans), l.moved && X.moved(l.moved),
-      l.polish && X.polish(l.polish), l.crowd && X.crowd(l.crowd), l.cut && X.cut,
+      l.direction && X.direction(t.directions[l.direction].name), l.craft && X.craft(l.craft), l.engine && X.engine(l.engine), l.buzz && X.buzz(l.buzz),
+      l.polish && X.polish(l.polish), l.crowd && X.crowd(l.crowd), l.cut && X.cut, l.bugs && X.bugs(l.bugs, l.bugReviews), l.standards && X.standards(l.standards),
     ].filter(Boolean);
     let step = 0;
     const later = () => `style="--step:${step++}"`;
@@ -112,6 +151,64 @@ const views = {
         <p class="stamp thump" ${later()}>${X.verdict[band]}: ${X.quality(l.quality)}</p></div></div>
       <div class="quotes">${[0, 1].map((n) => `<p class="reveal" ${later()}>„${pick(X.quotes[band], n)}“<small>${pick(X.names, n * 3)}</small></p>`).join('')}</div>
       ${trophies.length ? `<p class="notice reveal" ${later()}>${trophies.map((id) => `<strong>${X.trophy(t.trophies[id][0])}</strong> ${t.trophies[id][1]}`).join('<br>')}</p>` : ''}
+      <div class="actions">${btn('close', X.ok, { cls: 'primary', extra: 'data-focus' })}</div></div>`;
+  },
+
+  direction(state, d) {
+    const p = state.projects.find((x) => x.id === d.projectId);
+    if (!p || p.phase !== 'concept') return null;
+    const X = t.directions;
+    return `<div class="sheet pad-sheet">${title(X.title(esc(p.name)))}<p>${X.intro}</p><div class="cards">${Object.entries(B.directions).map(([id, x]) => `
+      <section class="tier"><h3>${X[id].name}</h3><p>${X[id].blurb}</p>
+      <dl class="rows">${row(X.players, X.plus(x.players, '\u00a0%'))}${row(X.quality, X.plus(x.quality, ''))}${row(X.bugs, X.percent(x.bugs))}${row(X.build, X.percent(x.build))}${row(X.ageing, X.percent(x.ageing))}</dl>
+      ${btn('direction', X.choose(X[id].name), { id })}</section>`).join('')}</div>
+      <div class="actions">${btn('close', X.later, { cls: 'quiet' })}</div></div>`;
+  },
+
+  // stage: 'ready', 'run' while it runs, then 'done'. The fields belong to hunt.js.
+  hunt(state, d) {
+    const p = state.projects.find((x) => x.id === d.projectId);
+    if (!p) return null;
+    const X = t.hunt;
+    const H = B.dev.hunt;
+    return `<div class="sheet hunt">${title(X.title(esc(p.name)))}
+      ${d.stage === 'run' ? '<div id="hunt-field" data-live></div>' : `<p aria-live="polite">${d.stage === 'done' ? X.done(d.fixed) : X.intro(H.bugs, H.max)}</p>`}
+      ${d.stage === 'done' ? `<p class="mono">${t.dev.bugs(F.bugCount(p))}</p>` : ''}
+      <div class="actions">${d.stage === 'ready' ? btn('hunt-start', X.start, { id: p.id, cls: 'primary', extra: 'data-focus' }) + btn('close', t.system.cancel, { cls: 'quiet' }) : d.stage === 'done' ? btn('close', X.ok, { cls: 'primary', extra: 'data-focus' }) : ''}</div></div>`;
+  },
+
+  assign(state, d) {
+    const m = state.staff.find((x) => x.id === d.staffId);
+    if (!m) return null;
+    const T = t.team;
+    const role = t.roles[m.role];
+    const S = B.staff;
+    const power = F.output(state, { ...m, task: null });
+    const units = power / S.roles[m.role];
+    const line = (id, name, note, { disabled = false } = {}) => `<li>${btn('assign', `${name}<small>${note}</small>`, { id, cls: `wide ${m.task === (id === '' ? null : id) ? 'primary' : ''}`, disabled })}</li>`;
+    const engineOpen = state.office >= B.engine.office;
+    return `<div class="sheet">${title(T.assignTitle(esc(m.name)))}<p>${T.assignIntro(role.name, role.phase)}</p><p><strong>${esc(m.name)}</strong> ${esc(taskText(state, m))}. ${T.workNote(S.mood.work * (B.traits[m.trait].tired ?? 1))}</p>
+      ${m.raise && m.leavesDay === null ? `<div class="broken"><p><strong>${T.raise(m.raise.wage)}</strong> ${T.raiseLeft(m.raise.untilDay - state.day)}</p><div class="actions">${btn('raise-yes', T.yes, { id: m.id })}${btn('raise-no', T.no, { id: m.id, cls: 'quiet' })}</div></div>` : ''}
+      <ul class="tasks">${state.projects.map((p) => line(p.id, `${esc(p.name)}, ${t.dev.phases[p.phase]}`, role.does(power))).join('')}
+        ${line('engine', t.engine.title, engineOpen ? T.engineNote(units * S.roles.dev * (m.role === 'dev' ? 1 : B.engine.others)) : T.engineLocked, { disabled: !engineOpen })}
+        ${state.games.map((g) => line(g.id, `${esc(g.name)}, live`, `${T.careNote(units * (S.care[m.role] ?? S.care.other))}, ${fmt.signedMoney(F.financeOf(g).net)}`)).join('')}
+        ${line('', T.rest, T.restNote(S.mood.rest))}</ul>
+      <div class="actions">${btn('close', t.system.close, { cls: 'quiet' })}</div></div>`;
+  },
+  dismiss(state, d) {
+    const m = state.staff.find((x) => x.id === d.staffId);
+    if (!m) return null;
+    return confirm(t.team.fireTitle(esc(m.name)), t.team.fireText(m.leavesDay === null ? m.wage * B.staff.severance : 0), btn('dismiss-yes', t.team.fire, { id: m.id, cls: 'danger' }));
+  },
+
+  gala(state) {
+    const r = state.galaResult;
+    if (!r) return null;
+    const X = t.gala;
+    const list = [...r.rivals, ...(r.name ? [{ name: r.name, score: r.score, mine: true }] : [])].sort((a, b) => b.score - a.score || (a.mine ? -1 : 1));
+    return `<div class="sheet launch ${r.place === 1 ? 'great' : ''}">${r.place === 1 ? confetti(r.season) : ''}${title(`${X.title}: ${r.place ? X.place[Math.min(4, r.place)] : X.absent}`)}
+      <ol class="podium">${list.map((x) => `<li class="${x.mine ? 'mine' : ''}"><span>${esc(x.name)}${x.studio ? `<small>${esc(x.studio)}</small>` : ''}</span><strong>${X.points(x.score)}</strong></li>`).join('')}</ol>
+      <p>${r.prize ? X.won(esc(r.name), r.prize) : r.place ? X.lost : X.absentText}</p><p class="aside">${X.next}</p>
       <div class="actions">${btn('close', X.ok, { cls: 'primary', extra: 'data-focus' })}</div></div>`;
   },
 
@@ -168,14 +265,14 @@ const views = {
     const P = t.patch;
     const direct = F.patchForecast(g, d.type, state.day, false);
     const viaBeta = F.patchForecast(g, d.type, state.day, true);
-    const { income } = F.dailyFinance(g.players, g.genre);
+    const { income } = F.financeOf(g);
     const offer = state.offers.find((o) => o.gameId === g.id);
     const canDirect = state.points >= direct.points;
     const canBeta = state.points >= viaBeta.points;
     const dmg = direct.damage;
     return `<div class="sheet form">${title(P.title(esc(g.name)))}
       <fieldset><legend>${P.type}</legend><div class="choices three">${Object.keys(B.updates).map((type) => `
-        <label class="choice"><input type="radio" name="patch-type" value="${type}"${d.type === type ? ' checked' : ''}><span><strong>${t.updates[type].name}</strong>${t.updates[type].blurb}<small>${P.points(B.updates[type].points)}</small></span></label>`).join('')}</div></fieldset>
+        <label class="choice"><input type="radio" name="patch-type" value="${type}"${d.type === type ? ' checked' : ''}><span><strong>${t.updates[type].name}</strong>${t.updates[type].blurb}<small>${P.points(F.updatePoints(g, type))}</small></span></label>`).join('')}</div></fieldset>
       <div class="sides">
         <section class="up"><h3>${P.upside}</h3>
           <dl class="pairs">${row(P.quality, fmt.range(direct.gain.quality, '+'))}${row(P.reviews, fmt.range(direct.gain.reviews, '+'))}${row(P.players, `${fmt.range(direct.gain.players, '+')}\u00a0%`)}</dl>
@@ -279,7 +376,7 @@ const views = {
     return `<div class="sheet ad-sheet">${title(M.dialog(esc(g.name)))}
       <div class="lead"><div class="picture">${cover(l.id, g.genre)}</div><p class="quote">${M.from(esc(l.seller))}<br>${M.letter}</p></div>
       <section class="ledger"><h3>${M.price}</h3><p class="big">${fmt.money(l.ask)}</p><p>${t.sell.left}: <span data-expires="${l.expiresDay}">${t.offers.left(l.expiresDay - state.day - state.clock)}</span></p></section>
-      <section class="ledger"><h3>${M.facts}</h3><dl class="rows">${row(t.newProject.genre, t.genres[g.genre].name)}${row(M.perDay, fmt.signedMoney(F.dailyFinance(g.players, g.genre).net))}${row(M.trend, `${fmt.signed(F.trendOf(g))}\u00a0%`)}
+      <section class="ledger"><h3>${M.facts}</h3><dl class="rows">${row(t.newProject.genre, t.genres[g.genre].name)}${row(M.perDay, fmt.signedMoney(F.financeOf(g).net))}${row(M.trend, `${fmt.signed(F.trendOf(g))}\u00a0%`)}
         ${row(t.games.players, fmt.int(g.players))}${row(t.games.reviews, t.games.of100(g.reviews))}${row(t.games.quality, t.games.of100(g.quality))}${row(M.age, fmt.days(g.daysSinceMajor))}${row(M.assistant, esc(ASSISTANTS[g.assistant].name))}</dl></section>
       <section class="ledger estimate"><h3>${M.projection}</h3><p class="big">${fmt.money(Math.round(p.low))} bis ${fmt.money(Math.round(p.high))}</p><p>${t.sell.projectionText(p.lowDays, p.highDays)} ${M.resale(B.market.resaleDays)}</p></section>
       ${blocked ? `<p class="aside" role="status">${M.blocked[blocked]}</p>` : ''}
@@ -348,7 +445,7 @@ const views = {
   retire(state, d) {
     const g = findGame(state, d.gameId);
     if (!g) return null;
-    return confirm(t.games.retireTitle(esc(g.name)), t.games.retireText(F.dailyFinance(g.players, g.genre).net), btn('retire', t.games.retire, { id: g.id, cls: 'danger' }));
+    return confirm(t.games.retireTitle(esc(g.name)), t.games.retireText(F.financeOf(g).net), btn('retire', t.games.retire, { id: g.id, cls: 'danger' }));
   },
   discard(state, d) {
     const p = state.projects.find((x) => x.id === d.projectId);

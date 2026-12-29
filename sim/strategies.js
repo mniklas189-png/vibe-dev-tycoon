@@ -7,7 +7,7 @@ import * as F from '../src/core/formulas.js';
 const GENRES = Object.keys(B.genres);
 
 // A configurable, reasonably sensible player.
-export function makeBot(cfg) {
+function makeBot(cfg) {
   const c = {
     assistant: 'careful',
     genre: null, // null = random genre per game
@@ -39,6 +39,14 @@ export function makeBot(cfg) {
     sequelStretch: 1.5, // smart: at most this many times the usual size
     rival: true, // avoids the genre of a rival release and hurries updates before it
     sequelAge: 20, // waits until the old game has this many days of fans
+    direction: 'smart', // 'scope' | 'polish' | 'ideas' | 'smart' (by genre)
+    bugsLeft: 0, // releases once at most this many bugs are left, 'soon' = as early as possible
+    hunt: 0.45, // share of the bugs it catches when hunting by hand, 0 = never hunts
+    team: 8, // most employees it wants
+    payShare: 0.25, // pays at most this share of its income as wages
+    pizza: true, rests: true, raises: true,
+    early: 0, officeShare: 0.6, // 0 = rooms and people only after the matching AI plan
+    office: true, engine: true, big: true, care: true,
     keepRights: 1, // asks this much more when the sale would end a series
     ...cfg,
   };
@@ -50,13 +58,14 @@ export function makeBot(cfg) {
     settlePatches(state);
     if (state.dilemma) decideDilemma(state, c);
     for (const g of [...state.games]) {
-      if (F.dailyFinance(g.players, g.genre).net <= 0.3) E.retireGame(state, g.id);
+      if (F.financeOf(g).net <= 0.3) E.retireGame(state, g.id);
     }
     if (c.freelance === 'only') {
       while (E.freelance(state).ok) { /* work until the points are gone */ }
       chooseTier(state, c);
       return;
     }
+    runCompany(state, c);
     if (c.patch !== 'none') updateGames(state, c);
     buildGames(state, c, rand);
     chooseTier(state, c);
@@ -120,7 +129,7 @@ function updateGames(state, c) {
     if (left !== null && left > B.rival.freshDays && left <= 4) continue; // a little later it also keeps the players
     const hurry = left !== null && left <= B.beta.days ? 0.15 : 0;
     const beta = c.patch === 'beta' || (c.patch === 'smart' && risk > c.betaAbove + hurry);
-    const need = B.updates[type].points + (beta ? B.beta.points + B.beta.fixPoints : 0);
+    const need = F.updatePoints(g, type) + (beta ? B.beta.points + B.beta.fixPoints : 0);
     if (state.points < need) continue;
     if (beta) E.startBeta(state, g.id, type);
     else {
@@ -133,29 +142,68 @@ function updateGames(state, c) {
 function buildGames(state, c, rand) {
   const size = c.size[state.tier];
   const free = B.tiers[state.tier].slots - state.games.length - state.projects.length;
-  if (free > 0 && !state.projects.length) {
+  const parallel = state.tier === 'free' ? 1 : state.tier === 'plus' ? 2 : E.maxProjects(state);
+  if (free > 0 && state.projects.length < parallel && state.points >= Math.min(size, 6)) {
     const next = c.sequel && state.games.filter((g) => !E.sequelBlock(state, g) && state.day - g.releasedDay >= c.sequelAge
       && (c.sequel === 'always' || F.pointsFor(F.sequelTerms(g, state.day).expected) <= size * c.sequelStretch)).sort((a, b) => b.players - a.players)[0];
     const calm = GENRES.filter((g) => !c.rival || state.rival?.genre !== g);
-    if (next) E.createProject(state, { name: `${next.name} II`, sequelOf: next.id, assistant: c.assistant });
+    const big = c.big && !E.bigBlock(state) && state.cash > B.big.fee * 2.5 && !state.projects.some((p) => p.big);
+    if (next && !big) E.createProject(state, { name: `${next.name} II`, sequelOf: next.id, assistant: c.assistant });
     else E.createProject(state, {
       name: `Spiel ${state.nextId}`,
-      genre: c.genre ?? (c.followFashion && state.fashion && state.fashion.untilDay - state.day >= 6 && calm.includes(state.fashion.genre) ? state.fashion.genre : null) ?? calm[Math.floor(rand() * calm.length)],
-      assistant: c.assistant,
+      genre: c.genre ?? (c.followFashion && state.fashion && state.fashion.untilDay - state.day >= 9 && calm.includes(state.fashion.genre) ? state.fashion.genre : null) ?? calm[Math.floor(rand() * calm.length)],
+      assistant: c.assistant, big,
     });
   }
   for (const p of [...state.projects]) {
-    const size = Math.max(c.size[state.tier], p.sequel ? Math.min(F.pointsFor(p.sequel.expected) + 1, Math.round(c.size[state.tier] * c.sequelStretch)) : 0);
-    if (p.planned < size) E.investPoints(state, p.id, size - p.planned);
+    if (!p.direction) E.chooseDirection(state, p.id, c.direction === 'smart' ? (B.genres[p.genre].decline > 1.1 ? 'scope' : 'polish') : c.direction);
+    const size = p.big ? 130 : Math.max(c.size[state.tier], p.sequel ? Math.min(F.pointsFor(p.sequel.expected) + 1, Math.round(c.size[state.tier] * c.sequelStretch)) : 0);
+    if (p.planned < size && p.phase !== 'test') E.investPoints(state, p.id, size - p.planned);
     const want = c.promise === 'smart' ? (size >= 18 ? 'medium' : 'small') : c.promise;
     if (want !== 'none' && !p.promise) E.makePromise(state, p.id, want);
     while (p.promise && !p.promise.ready && p.planned >= size && E.workOnPromise(state, p.id).ok) { /* push on */ }
+    if (p.phase !== 'test') continue;
+    if (c.hunt && E.startHunt(state, p.id).ok) E.finishHunt(state, p.id, Array.from({ length: B.dev.hunt.bugs }, rand).filter((x) => x < c.hunt).length);
     const wait = c.rival && F.crowded(state, p.genre) && state.rival.untilDay - state.day <= 3;
-    if (!wait && p.done >= size && !p.polish) {
+    if (!wait && !p.polish) {
       for (let i = 0; i < c.polish && !E.polishBlock(p); i++) E.cutPolish(state, p.id, rand() < c.aim[i] ? 0 : 1);
       E.keepPolish(state, p.id);
     }
-    if (!wait && p.done >= size && (!p.promise || p.promise.ready)) E.releaseProject(state, p.id);
+    if (!wait && (c.bugsLeft === 'soon' || F.bugCount(p) <= c.bugsLeft) && (!p.promise || p.promise.ready)) E.releaseProject(state, p.id);
+  }
+}
+
+// Rooms, employees and the engine.
+function runCompany(state, c) {
+  const { income, net } = E.budget(state);
+  const spare = B.tiers[state.tier].costPerDay * c.reserveDays + 60;
+  const next = B.offices[state.office + 1];
+  const rank = B.tierOrder.indexOf(state.tier);
+  if (c.office && next && rank > state.office - c.early && state.staff.length >= E.officeOf(state).staff && state.cash >= next.fee + spare && net >= next.rent * 1.5 && next.fee <= state.cash * c.officeShare) E.moveOffice(state);
+  const order = ['dev', 'test', 'dev', 'design', 'market', 'dev', 'test', 'design'];
+  const wanted = order.slice(0, state.staff.length + 1).find((r, i, l) => state.staff.filter((m) => m.role === r).length < l.filter((x) => x === r).length);
+  if (state.staff.length < c.team && rank + c.early >= 1) {
+    const a = state.applicants.filter((x) => x.role === wanted).sort((x, y) => y.level / y.wage - x.level / x.wage)[0];
+    if (a && state.cash >= E.signingFee(a) + spare && E.wages(state) + a.wage <= income * c.payShare) E.hire(state, a.id);
+  }
+  for (const m of [...state.staff]) {
+    if (m.raise && m.leavesDay === null) E.answerRaise(state, m.id, c.raises && E.wages(state) - m.wage + m.raise.wage <= income * (c.payShare + 0.15));
+    if (net < -20 && state.cash < 100) E.dismiss(state, m.id);
+  }
+  if (c.pizza && state.staff.length && state.staff.reduce((s, m) => s + m.mood, 0) / state.staff.length < 60 && state.cash > 100) E.orderPizza(state);
+  const e = state.engine;
+  if (c.engine && !e.part && state.office >= B.engine.office) {
+    const part = Object.keys(B.engine.parts).filter((k) => E.engineCost(state, k) !== null).sort((x, y) => state.engine.levels[x] - state.engine.levels[y])[0];
+    if (part) E.startEngine(state, part);
+  }
+  if (e.part && state.points > B.tiers[state.tier].maxPoints * 0.6) E.investEngine(state, Math.ceil(B.tiers[state.tier].maxPoints * 0.3));
+  for (const m of state.staff) {
+    if (c.rests && (m.mood < 32 || (m.task === null && m.mood < 70))) { E.assign(state, m.id, null); continue; }
+    const fits = state.projects.filter((p) => (m.role === 'dev' ? p.phase === 'production' : m.role === 'test' ? p.phase === 'test' && p.bugs > 0 : m.role === 'design' ? p.phase === 'production' && p.craft < B.staff.maxCraft : p.buzz < B.staff.maxBuzz));
+    const p = fits.sort((x, y) => (y.big ? 1 : 0) - (x.big ? 1 : 0) || x.id - y.id)[0];
+    const any = state.projects.find((x) => x.phase !== 'concept');
+    const live = c.care && [...state.games].sort((x, y) => y.players - x.players).find((g) => !state.staff.some((x) => x !== m && x.task === g.id));
+    E.assign(state, m.id, p?.id ?? (e.part && e.done < e.planned && m.role === 'dev' ? 'engine' : live?.id ?? (any && !c.rests ? any.id : null)));
   }
 }
 
@@ -188,6 +236,16 @@ export function randomBot(state, rand) {
       () => p && E.investPoints(state, p.id, 1 + Math.floor(rand() * 10)),
       () => p && E.releaseProject(state, p.id),
       () => p && E.releaseProject(state, p.id),
+      () => p && E.chooseDirection(state, p.id, any(Object.keys(B.directions))),
+      () => p && E.chooseDirection(state, p.id, any(Object.keys(B.directions))),
+      () => p && E.startTest(state, p.id),
+      () => state.applicants[0] && rand() < 0.3 && E.hire(state, any(state.applicants).id),
+      () => state.staff[0] && E.assign(state, any(state.staff).id, any([null, 'engine', p?.id ?? null])),
+      () => state.staff[0]?.raise && E.answerRaise(state, state.staff[0].id, rand() < 0.5),
+      () => rand() < 0.2 && E.moveOffice(state),
+      () => rand() < 0.3 && E.orderPizza(state),
+      () => E.startEngine(state, any(Object.keys(B.engine.parts))),
+      () => E.investEngine(state, 5),
       () => g && E.releasePatch(state, g.id, any(types)),
       () => g && E.startBeta(state, g.id, any(types)),
       () => g?.beta && E.releaseBeta(state, g.id, { fix: rand() < 0.5 }),
@@ -257,6 +315,22 @@ export const PROBES = {
   rights10: makeBot({ keepRights: 1.1 }),
   rights30: makeBot({ keepRights: 1.3 }),
   noFashion: makeBot({ followFashion: false }),
+  alone: makeBot({ team: 0 }),
+  smallTeam: makeBot({ team: 3 }),
+  noPizza: makeBot({ pizza: false }),
+  noBreaks: makeBot({ rests: false, pizza: false }),
+  refusesRaises: makeBot({ raises: false }),
+  payMore: makeBot({ payShare: 0.4 }),
+  noEngine: makeBot({ engine: false }),
+  hireEarly: makeBot({ early: 1, officeShare: 1 }),
+  noCare: makeBot({ care: false }),
+  noBig: makeBot({ big: false }),
+  scope: makeBot({ direction: 'scope' }),
+  polishFirst: makeBot({ direction: 'polish' }),
+  ideas: makeBot({ direction: 'ideas' }),
+  shipSoon: makeBot({ bugsLeft: 'soon' }),
+  fewBugs: makeBot({ bugsLeft: 3 }),
+  noHunt: makeBot({ hunt: 0 }),
   noUpdates: makeBot({ patch: 'none' }),
   alwaysSell: makeBot({ sell: 'always' }),
   neverSell: makeBot({ sell: 'never' }),

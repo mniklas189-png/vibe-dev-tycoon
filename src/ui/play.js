@@ -25,9 +25,10 @@ export const forgetCash = () => { cash = null; };
 export function floatCash(state) {
   const change = cash === null ? 0 : state.cash - cash;
   cash = state.cash;
-  if (Math.abs(change) < 0.01) return;
+  if (Math.abs(change) < 0.01) return 0;
   const r = document.querySelector('.figure.cash dd').getBoundingClientRect();
   float(fmt.signedMoney(change), r.left, $('top').getBoundingClientRect().bottom + 10, change < 0 ? 'bad' : 'good');
+  return change;
 }
 
 // ---------- the bug on the desk ----------
@@ -41,8 +42,16 @@ const SHAPES = {
 };
 
 let walker = null; // { id, el, progress }
+let stage = null; // the 3D studio, while it is open: it draws the bug itself and moves the button along
+export function setCritterStage(next) {
+  stage?.critter(null);
+  stage = next;
+  if (walker) place(walker);
+}
 
 function place(w) {
+  w.el.classList.toggle('ghost', !!stage);
+  if (stage) return stage.critter({ id: w.id, kind: w.kind, el: w.el, progress: w.progress, left: w.id % 2 === 1 });
   const width = document.documentElement.clientWidth;
   const along = calm.matches ? 0.5 : w.progress;
   const x = along * (width + 60) - 60;
@@ -57,6 +66,7 @@ export function moveCritter(state, seconds) {
   if (walker && walker.id !== c?.id) {
     walker.el.remove();
     walker = null;
+    stage?.critter(null);
   }
   if (!c || state.clock < c.at) return false;
   if (!walker) {
@@ -67,7 +77,7 @@ export function moveCritter(state, seconds) {
     el.setAttribute('aria-label', t.critter.label[c.kind]);
     el.style.bottom = `${18 + ((c.id * 37) % 80)}px`;
     el.innerHTML = `<svg viewBox="0 0 56 56" aria-hidden="true" focusable="false">${SHAPES[c.kind]}</svg>`;
-    walker = { id: c.id, el, progress: 0 };
+    walker = { id: c.id, kind: c.kind, el, progress: 0 };
     place(walker);
     $('effects').append(el);
   }
@@ -85,6 +95,7 @@ export function splat(result) {
   if (!walker) return;
   const { el } = walker;
   walker = null;
+  stage?.splat();
   const r = el.getBoundingClientRect();
   const C = t.critter;
   float(result.kind === 'feature' ? C.wasFeature(-result.trust) : result.points ? C.points(result.points) : C.cash(result.cash), r.left, r.top - 12, result.kind === 'feature' ? 'bad' : 'good');

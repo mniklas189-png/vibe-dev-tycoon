@@ -48,5 +48,5 @@ function patchNode(node, target) {
     if (name === 'open' && node.nodeName === 'DETAILS') continue; // the player's choice
     node.removeAttribute(name);
   }
-  patchChildren(node, target);
+  if (!node.hasAttribute('data-live')) patchChildren(node, target); // its content belongs to someone else
 }

@@ -8,15 +8,16 @@ const url = (name) => new URL(`../../assets/audio/${name}.mp3`, import.meta.url)
 // Which sound an event of the logbook makes, most important first. Only one plays at a time.
 const EVENTS = [
   ['cash', ['sold', 'bought']],
-  ['tear', ['bankrupt', 'polishMissed', 'patchBroken', 'promiseCut', 'offerWithdrawn', 'bidGone']],
-  ['bell', ['offer', 'debt', 'rivalOut']],
+  ['tear', ['bankrupt', 'quit', 'poached', 'raiseRefused', 'polishMissed', 'patchBroken', 'promiseCut', 'offerWithdrawn', 'bidGone']],
+  ['bell', ['offer', 'applied', 'pizza', 'debt', 'rivalOut']],
   ['coin', ['haggled', 'goldBug']],
   ['stamp', ['released', 'polished', 'patchGood', 'promiseKept']],
-  ['ding', ['trophy', 'goal', 'rivalFlop', 'challengeDone', 'projectReady', 'promiseReady', 'betaClear', 'debtCleared', 'featureSafe']],
-  ['paper', ['betaFound', 'dilemma', 'fashion', 'rival', 'sequelLost', 'offerExpired', 'bidRefused', 'dilemmaDone', 'offerRejected', 'rolledBack']],
-  ['write', ['promised', 'tierChanged']],
+  ['ding', ['trophy', 'gala', 'engineDone', 'levelUp', 'office', 'goal', 'rivalFlop', 'challengeDone', 'projectReady', 'promiseReady', 'betaClear', 'debtCleared', 'featureSafe']],
+  ['paper', ['betaFound', 'conceptReady', 'testStarted', 'tired', 'dismissed', 'dilemma', 'fashion', 'rival', 'sequelLost', 'offerExpired', 'bidRefused', 'dilemmaDone', 'offerRejected', 'rolledBack']],
+  ['write', ['promised', 'hired', 'raised', 'tierChanged']],
 ];
-const NAMES = [...EVENTS.map(([name]) => name), 'click', 'till', 'snip', 'swat', 'cheer'];
+const NAMES = [...EVENTS.map(([name]) => name), 'click', 'till', 'snip', 'swat', 'cheer',
+  'duck', 'switch', 'crumple', 'bin', 'sip', 'robot', 'blinds', 'chair']; // toys in the 3D studio
 
 export const sound = { music: true, effects: true };
 try {
@@ -71,4 +72,4 @@ export function setSound(change) {
   updateSong();
 }
 
-document.addEventListener('visibilitychange', updateSong);
+globalThis.document?.addEventListener('visibilitychange', updateSong); // the tests have no document

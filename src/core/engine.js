@@ -5,8 +5,11 @@ import { RIVALS, RIVAL_GAMES, RIVAL_LAUNCHES } from '../config/rivals.js';
 import { ASSISTANTS } from '../config/assistants.js';
 import { nextRandom, between, pick } from './rng.js';
 import * as F from './formulas.js';
+import { companyFields, creditTeam, engineDay, galaDay, leaveTask, maxProjects, officeOf, staffDay, updateCare, wages } from './team.js';
 
-export const SAVE_VERSION = 4;
+export * from './team.js';
+
+export const SAVE_VERSION = 5;
 const fail = (error) => ({ ok: false, error });
 const LOG_LIMIT = 40;
 
@@ -41,6 +44,7 @@ export function createState(seed) {
     ...newsFields(0),
     ...worldFields(seed, 0),
     ...deskFields(seed),
+    ...companyFields(seed, 0),
     lastDay: null,
     stats: { released: 0, sold: 0, saleCash: 0, earned: 0, freelance: 0, peakCash: B.start.cash, best: null, rollbacks: 0 },
   };
@@ -97,26 +101,26 @@ export function createChallenge(date, attempt = 1) {
 export const rollPromises = (state) =>
   Object.fromEntries(Object.entries(B.promises).map(([size, { cost: [min, max] }]) => [size, min + Math.floor(nextRandom(state) * (max - min + 1))]));
 
-function award(state, id, reached = true) {
+export function award(state, id, reached = true) {
   if (!reached || state.trophies[id] !== undefined) return;
   state.trophies[id] = state.day;
   log(state, 'trophy', { id }, 'good');
 }
 
-function log(state, key, params = {}, tone = 'info') {
+export function log(state, key, params = {}, tone = 'info') {
   state.log.unshift({ id: state.nextId++, day: state.day, key, params, tone });
   state.log.length = Math.min(state.log.length, LOG_LIMIT);
 }
 const findGame = (state, id) => state.games.find((g) => g.id === id);
-const spend = (state, points) => {
+export function spend(state, points) {
   if (state.points < points) return false;
   state.points -= points;
   return true;
-};
+}
 
 // ---------- money ----------
 
-function addCash(state, amount) {
+export function addCash(state, amount) {
   state.cash = F.cents(state.cash + amount);
   state.stats.peakCash = Math.max(state.stats.peakCash, state.cash);
   if (state.cash >= 0 && state.debtDaysLeft !== null) {
@@ -135,13 +139,15 @@ export function budget(state) {
   let income = 0;
   let servers = 0;
   for (const g of state.games) {
-    const f = F.dailyFinance(g.players, g.genre);
+    const f = F.financeOf(g);
     income += f.income;
     servers += f.costs;
   }
   const tier = B.tiers[state.tier].costPerDay;
-  const costs = servers + tier + B.upkeepPerDay;
-  return { income, servers, tier, upkeep: B.upkeepPerDay, costs, net: income - costs };
+  const pay = wages(state);
+  const { rent } = officeOf(state);
+  const costs = servers + tier + pay + rent + B.upkeepPerDay;
+  return { income, servers, tier, wages: pay, rent, upkeep: B.upkeepPerDay, costs, net: income - costs };
 }
 
 export function freelance(state) {
@@ -194,7 +200,15 @@ export function sequelBlock(state, game) {
 }
 
 // With `sequelOf` the project becomes the next part of that live game and keeps its genre.
-export function createProject(state, { name, genre, assistant, points = 0, sequelOf = null }) {
+// Why a big production cannot start right now.
+export function bigBlock(state) {
+  if (state.office < B.big.office) return 'office';
+  if (state.staff.length < B.big.staff) return 'staff';
+  if (state.cash < B.big.fee) return 'cash';
+  return null;
+}
+
+export function createProject(state, { name, genre, assistant, points = 0, sequelOf = null, big = false }) {
   if (state.bankrupt) return fail('bankrupt');
   const old = sequelOf === null ? null : findGame(state, sequelOf);
   if (sequelOf !== null && (!old || sequelBlock(state, old))) return fail('missing');
@@ -202,9 +216,12 @@ export function createProject(state, { name, genre, assistant, points = 0, seque
   if (!Object.hasOwn(B.genres, genre) || !Object.hasOwn(ASSISTANTS, assistant)) return fail('input');
   const clean = String(name ?? '').trim().slice(0, 28);
   if (!clean) return fail('name');
-  if (state.projects.length >= B.build.maxProjects) return fail('projects');
+  if (state.projects.length >= maxProjects(state)) return fail('projects');
+  if (big && bigBlock(state)) return fail('big');
+  if (big) addCash(state, -B.big.fee);
   const project = {
     id: state.nextId++, name: clean, genre, assistant,
+    ...projectFields(), big: !!big, conceptLeft: F.conceptDays(big),
     planned: 0, done: 0, createdDay: state.day,
     variation: between(state, -B.build.variation, B.build.variation),
     promise: null, promiseCosts: rollPromises(state), // rolled now, so looking twice changes nothing
@@ -217,20 +234,65 @@ export function createProject(state, { name, genre, assistant, points = 0, seque
   return { ok: true, id: project.id };
 }
 
+// Fields added with save version 5. phase: concept -> production -> test.
+export const projectFields = () => ({
+  big: false, phase: 'concept', conceptLeft: 0, direction: null, tested: 0, bugs: 0, huntDay: null,
+  craft: 0, buzz: 0, // what designers and marketing have added so far
+});
+
+// More points in the test phase send the game back to production, and testing starts over.
 export function investPoints(state, projectId, amount) {
   const p = state.projects.find((x) => x.id === projectId);
   if (!p || state.bankrupt) return fail('missing');
-  const n = Math.floor(Math.min(amount, state.points, B.build.maxPointsPerProject - p.planned));
-  if (!(n >= 1)) return fail(p.planned >= B.build.maxPointsPerProject ? 'projectFull' : 'points');
+  const n = Math.floor(Math.min(amount, state.points, F.maxPoints(p) - p.planned));
+  if (!(n >= 1)) return fail(p.planned >= F.maxPoints(p) ? 'projectFull' : 'points');
   state.points -= n;
   p.planned += n;
+  if (p.phase === 'test') Object.assign(p, { phase: 'production', tested: 0 });
   return { ok: true, invested: n };
+}
+
+// The direction can be chosen as soon as there is a project, production waits for it.
+export function chooseDirection(state, projectId, direction) {
+  const p = state.projects.find((x) => x.id === projectId);
+  if (!p || p.phase !== 'concept' || state.bankrupt || !Object.hasOwn(B.directions, direction)) return fail('missing');
+  p.direction = direction;
+  if (p.conceptLeft <= 0) p.phase = 'production';
+  return { ok: true };
+}
+
+export const canStartTest = (p) => p.phase === 'production' && p.done >= F.minPoints(p) && p.done < p.planned;
+// Stops building early. Points that are not built in yet come back, as far as the card has room.
+export function startTest(state, projectId) {
+  const p = state.projects.find((x) => x.id === projectId);
+  if (!p || state.bankrupt || !canStartTest(p)) return fail('missing');
+  state.points = Math.max(state.points, Math.min(B.tiers[state.tier].maxPoints, state.points + Math.floor(p.planned - p.done)));
+  Object.assign(p, { planned: p.done, phase: 'test', tested: 0 });
+  return { ok: true };
+}
+
+// Hunting bugs by hand: once per day and project. It counts as done when it starts.
+export const canHunt = (state, p) => p.phase === 'test' && p.huntDay !== state.day && F.bugCount(p) > 0;
+export function startHunt(state, projectId) {
+  const p = state.projects.find((x) => x.id === projectId);
+  if (!p || state.bankrupt || !canHunt(state, p)) return fail('missing');
+  p.huntDay = state.day;
+  p.hunting = true;
+  return { ok: true };
+}
+export function finishHunt(state, projectId, caught) {
+  const p = state.projects.find((x) => x.id === projectId);
+  if (!p?.hunting || p.phase !== 'test' || !(caught >= 0)) return fail('missing');
+  delete p.hunting;
+  const before = F.bugCount(p);
+  p.bugs = Math.max(0, p.bugs - Math.min(Math.floor(caught), B.dev.hunt.max));
+  return { ok: true, fixed: before - F.bugCount(p) };
 }
 
 // ---------- finishing touch ----------
 
 export function polishBlock(project) {
-  if (project.done < B.build.minPoints) return 'early';
+  if (project.phase !== 'test') return 'early';
   return project.polish?.over ? 'over' : null;
 }
 
@@ -297,12 +359,14 @@ export function discardProject(state, projectId) {
   if (state.projects[i].promise) breakPromise(state, state.projects[i]);
   const old = findGame(state, state.projects[i].sequel?.gameId);
   if (old) old.sequelMade = false;
+  leaveTask(state, projectId);
   state.projects.splice(i, 1);
   return { ok: true };
 }
 
 export function releaseBlock(state, project) {
-  if (project.done < B.build.minPoints) return 'minPoints';
+  if (project.phase !== 'test') return project.phase;
+  if (project.tested < F.testDays(project)) return 'testing';
   if (state.games.length >= B.tiers[state.tier].slots) return 'slots';
   return null;
 }
@@ -312,7 +376,9 @@ export function releaseProject(state, projectId) {
   if (!p || state.bankrupt) return fail('missing');
   const blocked = releaseBlock(state, p);
   if (blocked) return fail(blocked);
-  const quality = F.clamp(F.baseQuality(p.done) + p.variation + (p.polish?.bonus ?? 0), 1, 100);
+  const quality = F.clamp(F.baseQuality(p.done, p.big) + p.variation + F.extraQuality(state, p) + (p.polish?.bonus ?? 0), 1, 100);
+  const bugs = F.bugCount(p);
+  const standards = F.standards(state.day);
   const spread = B.live.reviewStartSpread;
   const cut = p.promise && !p.promise.ready ? B.promises[p.promise.size].cutReviews : 0;
   const verdict = p.sequel ? F.sequelReviews(quality, p.sequel.expected) : 0;
@@ -320,14 +386,16 @@ export function releaseProject(state, projectId) {
   const launch = { // what the launch show explains
     wish: p.promise?.ready ? p.promise.wish : 0, fashion: state.fashion?.genre === p.genre ? B.fashion.bonus : 0,
     fans: p.sequel?.fans ?? 0, moved, crowd: F.crowded(state, p.genre) ? B.rival.launchCut : 0, polish: p.polish?.bonus ?? 0, cut: cut > 0,
+    direction: p.direction, bugs, bugReviews: F.bugReviews(p), standards, craft: Math.round(p.craft), buzz: Math.round(p.buzz), engine: F.engineBonus(state, 'graphics'),
   };
   const game = {
     id: p.id, name: p.name, genre: p.genre, assistant: p.assistant,
     quality,
-    reviews: F.clamp(quality + between(state, -spread, spread) - cut + verdict, 0, 100),
-    players: Math.round(F.launchPlayers(quality, p.genre) * (1 + F.launchBonus(state, p) / 100)) + moved,
+    reviews: F.clamp(quality + between(state, -spread, spread) - cut + verdict - F.bugReviews(p) - standards, 0, 100),
+    players: Math.round(F.launchPlayers(quality, p.genre, p.big) * Math.max(0.1, 1 + F.launchBonus(state, p) / 100)) + moved,
+    big: p.big, ageing: (B.directions[p.direction]?.ageing ?? 1) * (1 - F.engineBonus(state, 'live')),
     daysSinceMajor: 0, majors: 0, mood: 0, build: 1,
-    releasedDay: state.day,
+    releasedDay: state.day, season: state.gala.season, // the award show it can run for
     lastReleaseDay: state.day - B.updateRules.hypeRecoveryDays, // full hype for the first update
     history: [], earned: 0, drafts: {}, beta: null, broken: null, lastReport: null,
   };
@@ -336,6 +404,7 @@ export function releaseProject(state, projectId) {
   state.projects.splice(state.projects.indexOf(p), 1);
   state.games.push(game);
   state.stats.released++;
+  creditTeam(state, p, quality);
   log(state, 'released', { name: game.name, players: game.players, quality }, 'good');
   if (p.sequel) {
     log(state, 'sequelVerdict', { name: game.name, of: p.sequel.of, reviews: verdict, moved }, verdict < 0 ? 'bad' : 'good');
@@ -351,6 +420,8 @@ export function releaseProject(state, projectId) {
   if (!state.genresReleased.includes(p.genre)) state.genresReleased.push(p.genre);
   if (state.stats.released === 1) { addListing(state); addListing(state); } // the market place opens
   award(state, 'firstRelease');
+  award(state, 'bigGame', p.big);
+  award(state, 'bugFree', !bugs && p.done >= LIMIT.bugFreePoints);
   award(state, 'allGenres', state.genresReleased.length === Object.keys(B.genres).length);
   award(state, 'fullHouse', state.games.length >= 5);
   return { ok: true, id: game.id, launch: { ...launch, players: game.players, quality: game.quality, reviews: game.reviews } };
@@ -406,17 +477,17 @@ export function patchBlock(state, game) {
   return null;
 }
 
-function checkPatch(state, gameId, type, points) {
+function checkPatch(state, gameId, type, extra = 0) {
   const game = findGame(state, gameId);
   if (!game || state.bankrupt || !Object.hasOwn(B.updates, type)) return fail('missing');
   const blocked = patchBlock(state, game);
   if (blocked) return fail(blocked);
-  if (!spend(state, points)) return fail('points');
+  if (!spend(state, F.updatePoints(game, type) + extra)) return fail('points');
   return { ok: true, game };
 }
 
 export function releasePatch(state, gameId, type) {
-  const check = checkPatch(state, gameId, type, B.updates[type]?.points);
+  const check = checkPatch(state, gameId, type);
   if (!check.ok) return check;
   const { game } = check;
   const forecast = F.patchForecast(game, type, state.day, false);
@@ -424,12 +495,12 @@ export function releasePatch(state, gameId, type) {
 }
 
 export function startBeta(state, gameId, type) {
-  const check = checkPatch(state, gameId, type, (B.updates[type]?.points ?? 0) + B.beta.points);
+  const check = checkPatch(state, gameId, type, B.beta.points);
   if (!check.ok) return check;
   const { game } = check;
   game.beta = {
     type, readyDay: state.day + B.beta.days, status: 'running',
-    points: B.updates[type].points + B.beta.points,
+    points: F.updatePoints(game, type) + B.beta.points,
   };
   return { ok: true };
 }
@@ -471,7 +542,7 @@ export function cancelBeta(state, gameId) {
 function ship(state, game, type, forecast, betaResult) {
   const draft = game.drafts[type];
   const before = { quality: game.quality, reviews: game.reviews, players: game.players };
-  const profitBefore = F.dailyFinance(game.players, game.genre).net;
+  const profitBefore = F.financeOf(game).net;
   const trendBefore = F.trendOf(game);
   const viaBeta = betaResult !== 'none';
   const gain = F.patchGain(game, type, state.day, viaBeta, draft.gainRoll);
@@ -509,7 +580,7 @@ function ship(state, game, type, forecast, betaResult) {
   game.lastReport = {
     day: state.day, type, betaResult, forecast, broken: !!damage, before,
     after: { quality: game.quality, reviews: game.reviews, players: game.players },
-    profitBefore, profitAfter: F.dailyFinance(game.players, game.genre).net,
+    profitBefore, profitAfter: F.financeOf(game).net,
     trendBefore, trendAfter: F.trendOf(game),
   };
   state.unseenReport = game.id;
@@ -550,7 +621,7 @@ export function acceptOffer(state, offerId) {
     earnedSince: 0, reports: 0, closed: false,
     game: {
       genre: game.genre, quality: game.quality, reviews: game.reviews, players: game.players,
-      daysSinceMajor: game.daysSinceMajor, majors: game.majors, mood: game.mood,
+      daysSinceMajor: game.daysSinceMajor, majors: game.majors, mood: game.mood, big: !!game.big, ageing: game.ageing ?? 1,
     },
   });
   log(state, 'sold', { name: game.name, amount: offer.amount, buyer: offer.buyer }, 'good');
@@ -596,7 +667,9 @@ export function haggleOffer(state, offerId, percent) {
 
 // ---------- market place ----------
 
-const wholeBetween = (state, [min, max]) => min + Math.floor(nextRandom(state) * (max - min + 1));
+export function wholeBetween(state, [min, max]) {
+  return min + Math.floor(nextRandom(state) * (max - min + 1));
+}
 
 export function addListing(state) {
   const M = B.market;
@@ -618,7 +691,7 @@ export function addListing(state) {
     id: state.nextId++, seller: pick(state, sellers), game, markup, ask: F.askingPrice(game, markup),
     roll: nextRandom(state), tried: false, expiresDay: state.day + wholeBetween(state, M.days),
   };
-  if (F.dailyFinance(game.players, genre).net >= M.minNet) state.listings.push(listing);
+  if (F.financeOf(game).net >= M.minNet) state.listings.push(listing);
   return listing;
 }
 
@@ -628,7 +701,7 @@ function updateMarket(state) {
     agePlayers(state, l.game);
     l.ask = F.askingPrice(l.game, l.markup);
   }
-  state.listings = state.listings.filter((l) => state.day < l.expiresDay && F.dailyFinance(l.game.players, l.game.genre).net >= B.market.minNet);
+  state.listings = state.listings.filter((l) => state.day < l.expiresDay && F.financeOf(l.game).net >= B.market.minNet);
   if (state.stats.released && nextRandom(state) < B.market.chancePerDay) addListing(state);
 }
 
@@ -712,7 +785,7 @@ const lerpRange = ([a, b], x) => a + (b - a) * x;
 function maybeStartDilemma(state) {
   const D = B.dilemma;
   if (state.dilemma || state.day < state.nextDilemmaDay) return;
-  const games = state.games.filter((g) => !g.broken && state.day - g.releasedDay >= D.minGameDays && F.dailyFinance(g.players, g.genre).net > 1);
+  const games = state.games.filter((g) => !g.broken && state.day - g.releasedDay >= D.minGameDays && F.financeOf(g).net > 1);
   if (!games.length || nextRandom(state) >= D.chancePerDay + D.chancePerGame * games.length) return;
   startDilemma(state, pick(state, games));
 }
@@ -838,6 +911,8 @@ export function squashCritter(state, id) {
     return { ok: true, kind: c.kind, trust: -C.trust };
   }
   state.stats.bugs = (state.stats.bugs ?? 0) + 1;
+  const inTest = state.projects.filter((p) => p.phase === 'test' && p.bugs > 0).sort((a, b) => b.bugs - a.bugs)[0];
+  if (inTest) inTest.bugs = Math.max(0, inTest.bugs - B.dev.squash);
   award(state, 'exterminator', state.stats.bugs >= LIMIT.bugs);
   if (c.kind === 'gold') {
     const cash = F.cents(Math.max(C.minCash, budget(state).income * C.income));
@@ -869,8 +944,33 @@ export function critterGone(state, id) {
 function agePlayers(state, g) {
   g.players = Math.max(0, g.players * (1 + F.trendOf(g) / 100));
   g.daysSinceMajor++;
+  g.quality = Math.max(1, g.quality - B.live.wear);
   const L = B.live;
   g.mood = F.clamp(g.mood * L.moodDecay + between(state, -L.moodStep, L.moodStep), -L.moodMax, L.moodMax);
+}
+
+function projectDay(state, p) {
+  const crew = B.staff;
+  p.buzz = Math.min(crew.maxBuzz, p.buzz + F.teamOutput(state, p.id, 'market'));
+  if (p.phase === 'concept') {
+    if (p.conceptLeft > 0 && --p.conceptLeft === 0 && !p.direction) log(state, 'conceptReady', { name: p.name }, 'good');
+    if (p.conceptLeft <= 0 && p.direction) p.phase = 'production';
+    return;
+  }
+  p.craft = Math.min(crew.maxCraft, p.craft + F.teamOutput(state, p.id, 'design'));
+  if (p.phase === 'production') {
+    const built = Math.min(p.planned - p.done, F.buildRate(state, p));
+    p.done = p.planned - p.done - built < 1e-9 ? p.planned : p.done + built;
+    p.bugs += built * F.bugRate(state, p);
+    if (p.done >= p.planned && p.done >= F.minPoints(p)) {
+      Object.assign(p, { phase: 'test', tested: 0 });
+      log(state, 'testStarted', { name: p.name, bugs: F.bugCount(p) });
+    }
+    return;
+  }
+  p.tested++;
+  p.bugs = Math.max(0, p.bugs - F.fixRate(state, p));
+  if (p.tested === F.testDays(p)) log(state, 'projectReady', { name: p.name, bugs: F.bugCount(p) }, 'good');
 }
 
 export function tickDay(state, { away = false } = {}) {
@@ -886,9 +986,9 @@ export function tickDay(state, { away = false } = {}) {
   const tier = B.tiers[state.tier];
 
   let income = 0;
-  let costs = tier.costPerDay + B.upkeepPerDay;
+  let costs = tier.costPerDay + B.upkeepPerDay + wages(state) + officeOf(state).rent;
   for (const g of state.games) {
-    const f = F.dailyFinance(g.players, g.genre);
+    const f = F.financeOf(g);
     income += f.income;
     costs += f.costs;
     g.earned = F.cents(g.earned + f.net);
@@ -904,12 +1004,10 @@ export function tickDay(state, { away = false } = {}) {
 
   state.points = Math.min(tier.maxPoints, state.points + tier.pointsPerDay);
 
-  for (const p of state.projects) {
-    if (p.done >= p.planned) continue;
-    const before = p.done;
-    p.done = Math.min(p.planned, p.done + F.buildRate(state.tier, p.assistant));
-    if (before < B.build.minPoints && p.done >= B.build.minPoints) log(state, 'projectReady', { name: p.name }, 'good');
-  }
+  for (const p of state.projects) projectDay(state, p);
+  engineDay(state);
+  staffDay(state, away);
+  updateCare(state);
 
   for (const g of state.games) {
     if (g.beta?.status === 'running' && state.day >= g.beta.readyDay) {
@@ -937,6 +1035,7 @@ export function tickDay(state, { away = false } = {}) {
     state.nextFashionDay++;
     if (state.rival) state.rival[state.rival.out ? 'untilDay' : 'launchDay']++;
     state.nextRivalDay++;
+    state.gala.day++;
     return;
   }
 
@@ -952,6 +1051,7 @@ export function tickDay(state, { away = false } = {}) {
   updateRival(state);
   updateMarket(state);
   updateCritter(state);
+  galaDay(state);
 
   if (state.cash < 0) {
     if (state.debtDaysLeft === null) {
@@ -973,7 +1073,7 @@ function followSoldGames(state) {
   const days = B.afterSale.reportDays;
   for (const s of state.sold) {
     if (s.reports >= days.length) continue;
-    const { net } = F.dailyFinance(s.game.players, s.game.genre);
+    const { net } = F.financeOf(s.game);
     if (!s.closed) {
       if (net <= 0) s.closed = true;
       else {

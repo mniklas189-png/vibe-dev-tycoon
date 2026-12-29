@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { ready } from './fixtures/ready.js';
 import { readFileSync } from 'node:fs';
 import { BALANCE as B, TROPHIES, TOPICS } from '../src/config/balance.js';
 import { RIVAL_GAMES } from '../src/config/rivals.js';
@@ -13,7 +14,7 @@ function project(seed = 3, genre = 'roguelike') {
   const s = E.createState(seed);
   E.createProject(s, { name: 'Test', genre, assistant: 'careful' });
   const p = s.projects[0];
-  p.planned = p.done = 20;
+  ready(p);
   s.points = 100;
   return { s, p };
 }
@@ -174,10 +175,10 @@ test('trophies are awarded once and stay', () => {
   assert.equal(s.trophies.firstRelease, 0);
   s.day = 5;
   E.createProject(s, { name: 'B', genre: 'party', assistant: 'fast' });
-  s.projects[0].planned = s.projects[0].done = 6;
+  ready(s.projects[0], 6);
   E.releaseProject(s, s.projects[0].id);
   assert.equal(s.trophies.firstRelease, 0);
-  assert.equal(s.log.filter((l) => l.key === 'trophy').length, 1);
+  assert.equal(s.log.filter((l) => l.key === 'trophy' && l.params.id === 'firstRelease').length, 1);
 });
 
 test('project ideas: enough per genre, short unique names, none taken by a rival', () => {

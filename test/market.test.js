@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { ready } from './fixtures/ready.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { BALANCE as B } from '../src/config/balance.js';
 import * as E from '../src/core/engine.js';
@@ -12,7 +13,7 @@ const reload = (s) => parseSave(serialize(s, 0)).state;
 function studio(seed = 5) {
   const s = E.createState(seed);
   E.createProject(s, { name: 'Test', genre: 'roguelike', assistant: 'careful' });
-  s.projects[0].planned = s.projects[0].done = 20;
+  ready(s.projects[0]);
   E.releaseProject(s, s.projects[0].id);
   s.nextOfferDay = s.nextDilemmaDay = 9999;
   for (let i = 0; i < 3; i++) E.tickDay(s);

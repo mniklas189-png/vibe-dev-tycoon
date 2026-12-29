@@ -1,4 +1,5 @@
 // Clock, saving and input. All rules live in core/, all markup in desk.js and dialogs.js.
+// The 3D studio in scene/ is a second way to look at the same state, room.js connects it.
 import { BALANCE as B } from '../config/balance.js';
 import * as E from '../core/engine.js';
 import { SAVE_KEY, serialize, parseSave } from '../core/save.js';
@@ -6,10 +7,13 @@ import { t } from './text.js';
 import { morph } from './morph.js';
 import { sound, setSound, unlock, play, playEvents } from './sound.js';
 import { today, recordsOf, countAttempt, fileResult } from './records.js';
-import { floatCash, forgetCash, moveCritter, critterVisible, splat, runBlade } from './play.js';
+import { floatCash, forgetCash, moveCritter, critterVisible, setCritterStage, splat, runBlade } from './play.js';
 import * as F from '../core/formulas.js';
-import { header, work, side, eventText } from './desk.js';
+import { header, work, side, notes, eventText } from './desk.js';
 import { dialogHtml, MANDATORY, TOUR } from './dialogs.js';
+import { createRoom } from './room.js';
+import { openArcade, bestScores } from './arcade.js';
+import { startHunt } from './hunt.js';
 
 const $ = (id) => document.getElementById(id);
 const dialog = $('dialog');
@@ -29,6 +33,7 @@ let toastTimer = 0;
 let heard = false; // whether the last drawing made a sound of its own
 let cue = null; // the sound an action asks for itself
 let pressed = false; // the current press has already done something, its click must not
+const room = createRoom({ perform, play: (name) => { unlock(); play(name); }, toast });
 
 // ---------- saving ----------
 
@@ -45,7 +50,12 @@ function save() {
 function newGame() {
   state = E.createState(crypto.getRandomValues(new Uint32Array(1))[0]);
   seenLog = 0;
+  forget();
+}
+// Another state object is on show from now on.
+function forget() {
   forgetCash();
+  room.reset();
 }
 
 function read(key) {
@@ -67,8 +77,11 @@ function boot() {
   if (attempt) openChallenge(attempt);
   else loadStudio();
   save();
+  if (room.undecided) open = { kind: 'look', then: open }; // whatever else is waiting comes after it
+  const opened = room.open();
   render();
   setInterval(step, 100);
+  opened.then(render);
 }
 
 function loadStudio() {
@@ -106,7 +119,7 @@ function openChallenge(next) {
   }
   setSlot('challenge');
   state = next;
-  forgetCash();
+  forget();
   seenLog = state.log[0]?.id ?? 0;
   last = Date.now();
   open = null;
@@ -120,7 +133,7 @@ function backToStudio() {
   else {
     setSlot('studio');
     ({ state } = parked);
-    forgetCash();
+    forget();
     seenLog = state.log[0]?.id ?? 0;
     if (!state.paused && !untouched()) away((Date.now() - parked.at) / 1000);
     parked = null;
@@ -182,6 +195,7 @@ function step() {
   const now = Date.now();
   const seconds = (now - last) / 1000;
   last = now;
+  room.tick(state, running());
   if (!running() || seconds <= 0) return clockFace();
   if (seconds > 5) {
     if (state.challenge) return clockFace(); // an attempt waits for its player
@@ -235,29 +249,35 @@ function render() {
     if (!open || !['result', 'challenge', 'otherTab'].includes(open.kind)) show({ kind: 'result', text: resultText() }, false);
   } else if (!open) {
     if (state.bankrupt) show({ kind: 'over' }, false);
+    else if (state.galaResult) show({ kind: 'gala' }, false);
     else if (state.unseenReport !== null) show({ kind: 'report', gameId: state.unseenReport }, false);
   }
-  morph($('top'), header(state));
+  morph($('top'), header(state, room.active ? 'room' : 'list'));
   morph($('work'), work(state));
   morph($('side'), side(state, state.challenge ? null : recordsOf(today())));
+  room.sync(state, notes(state));
   renderDialog();
   clockFace();
   moveCritter(state, 0); // a bug of another day or another save goes
   announce();
-  floatCash(state);
+  room.cash(floatCash(state) ?? 0);
 }
 
 function renderDialog() {
+  if (open?.kind === 'tour') open.flat = !room.active;
   const html = open && dialogHtml(state, open);
   if (open && !html) open = null; // its subject is gone
   if (!open) {
     if (dialog.open) dialog.close();
+    endGame();
     placeTour();
     return;
   }
-  const face = open.kind + (open.confirm ? '!' : '') + (open.step ?? '') + (open.stage ? open.stage + open.round : '');
+  const face = open.kind + (open.confirm ? '!' : '') + (open.step ?? '') + (open.stage ? open.stage + (open.round ?? '') : '') + (open.kind === 'arcade' ? `#${open.gameId ?? ''}` : '');
   const changed = dialog.dataset.kind !== face;
   dialog.dataset.kind = face;
+  if (changed) endGame();
+  if (changed && open.kind === 'tour') room.view(TOUR[open.step].view ?? null);
   if (changed) dialog.innerHTML = html;
   else morph(dialog, html);
   if (!dialog.open) dialog.showModal();
@@ -266,6 +286,8 @@ function renderDialog() {
     dialog.scrollTop = 0;
     (dialog.querySelector('[data-focus]') ?? $('dialog-title')).focus({ preventScroll: true });
     if (open.stage === 'aim') startBlade();
+    if (open.kind === 'arcade' && open.gameId) startGame();
+    if (open.kind === 'hunt' && open.stage === 'run') runHunt();
   }
 }
 
@@ -278,7 +300,12 @@ function show(next, draw = true) {
 
 function close() {
   if (open?.kind === 'report') E.markReportSeen(state);
-  if (open?.kind === 'tour') rememberTour();
+  if (open?.kind === 'gala') E.markGalaSeen(state);
+  if (open?.kind === 'hunt' && open.stage === 'run') E.finishHunt(state, open.projectId, game?.caught ?? 0); // what is caught counts
+  if (open?.kind === 'tour') {
+    rememberTour();
+    room.view(null);
+  }
   open = null;
 }
 
@@ -325,6 +352,18 @@ function sequelName(game) {
 }
 
 const actions = {
+  mode(id) {
+    if (open?.kind === 'look') open = open.then;
+    room.choose(id);
+  },
+  view: (id) => room.view(id || null),
+  'show-game': (id) => room.view('games', `game-${id}`),
+  'show-project': (id) => room.view('projects', `project-${id}`),
+  'look-desk': () => room.lookAtDesk(),
+  signs: () => room.toggleSigns(),
+  'open-arcade': () => show({ kind: 'arcade', best: bestScores(state) }),
+  'play-game': (id) => show({ kind: 'arcade', gameId: id }),
+
   pause() { state.paused = !state.paused; },
   speed(id) { state.speed = id; state.paused = false; },
   close,
@@ -383,6 +422,27 @@ const actions = {
     cue = 'swat';
     splat(r);
   },
+  'open-direction': (id) => show({ kind: 'direction', projectId: id }),
+  direction: (id) => finish(E.chooseDirection(state, open.projectId, id)),
+  'start-test': (id) => E.startTest(state, id),
+  'open-hunt': (id) => show({ kind: 'hunt', projectId: id, stage: 'ready' }),
+  'hunt-start'(id) { if (E.startHunt(state, id).ok) open = { ...open, stage: 'run' }; else close(); },
+
+  'view-team'() { if (!room.active) document.querySelector('[data-key=team]').scrollIntoView({ block: 'start' }); else room.view('team'); },
+  hire: (id) => E.hire(state, id),
+  'open-assign': (id) => show({ kind: 'assign', staffId: id }),
+  assign: (id) => finish(E.assign(state, open.staffId, id === '' ? null : id)),
+  'raise-yes': (id) => E.answerRaise(state, id, true),
+  'raise-no': (id) => E.answerRaise(state, id, false),
+  'ask-dismiss': (id) => show({ kind: 'dismiss', staffId: id }),
+  'dismiss-yes': (id) => finish(E.dismiss(state, id)),
+  pizza: () => E.orderPizza(state),
+  'move-office'() { if (E.moveOffice(state).ok) room.cheer(); },
+  'engine-start'(id) { // with whatever is there right away, the rest can follow
+    if (E.startEngine(state, id).ok) E.investEngine(state, state.points);
+  },
+  'engine-invest': (id, el) => E.investEngine(state, Number(el.dataset.n)),
+
   'open-promise': (id) => show({ kind: 'promise', projectId: id }),
   promise: (size) => finish(E.makePromise(state, open.projectId, size)),
   'promise-work': (id) => E.workOnPromise(state, id),
@@ -415,7 +475,7 @@ const actions = {
     if (r.outcome === 'gone') gone(t.haggle.goneSeller);
     else if (r.outcome !== 'stays') finish(r);
   },
-  'go-market': () => document.querySelector('.market').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }),
+  'go-market': () => room.active ? room.view('market') : document.querySelector('.market').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }),
 
   'open-challenge'() {
     const date = today();
@@ -469,6 +529,43 @@ function startBlade() {
   runBlade(() => (open === mine ? { start: mine.start, sweep: B.polish[mine.round].sweep } : null));
 }
 
+// ---------- the arcade machine ----------
+
+let game = null; // the running mini-game: { destroy }
+function endGame() {
+  game?.destroy();
+  game = null;
+}
+async function startGame() {
+  const mine = open;
+  const g = state.games.find((x) => x.id === mine.gameId);
+  const note = (text) => {
+    mine.note = text;
+    if (open === mine) renderDialog();
+  };
+  try {
+    const next = await openArcade($('arcade-game'), g, { sound: play, onRecord: (n) => note(t.studio.arcade.record(n)) });
+    if (open === mine && !game) game = next;
+    else next.destroy(); // closed while loading
+  } catch {
+    note(t.studio.arcade.failed);
+  }
+}
+
+function runHunt() {
+  const mine = open;
+  game = startHunt($('hunt-field'), {
+    onHit: () => play('swat'),
+    onEnd(caught) {
+      if (open !== mine) return;
+      const r = E.finishHunt(state, mine.projectId, caught);
+      open = { ...mine, stage: 'done', fixed: r.fixed ?? 0 };
+      save();
+      render();
+    },
+  });
+}
+
 // Releases and shows how it went. The show is only a show: everything is settled and saved before.
 function launch(id) {
   const had = new Set(Object.keys(state.trophies));
@@ -476,6 +573,7 @@ function launch(id) {
   if (!r.ok) return;
   open = { kind: 'launch', gameId: r.id, launch: r.launch, trophies: Object.keys(state.trophies).filter((x) => !had.has(x)) };
   dialog.dataset.kind = '';
+  if (r.launch.quality >= 70) room.cheer();
   if (r.launch.quality >= 70) setTimeout(() => { if (open?.kind === 'launch') play('cheer'); }, 700);
 }
 
@@ -514,21 +612,25 @@ dialog.addEventListener('keydown', (event) => {
 function act(el, at) {
   if (!el?.dataset.action || el.disabled) return;
   const raw = el.dataset.id;
-  const id = raw !== '' && !Number.isNaN(Number(raw)) ? Number(raw) : raw;
+  perform(el.dataset.action, raw !== '' && !Number.isNaN(Number(raw)) ? Number(raw) : raw, el, at);
+}
+
+// Every action ends here, whether it comes from a button or from an object in the 3D studio.
+function perform(action, id, el, at) {
   const before = open;
   cue = null;
-  actions[el.dataset.action]?.(id, el, at);
+  actions[action]?.(id, el, at);
   save(); // before the result is drawn, so a reload can never undo or repeat an action
   unlock();
   render();
   if (cue) play(cue);
-  else if (!heard) play(el.dataset.action === 'freelance' ? 'till' : open && !before ? 'paper' : 'click');
+  else if (!heard) play(action === 'freelance' ? 'till' : open && !before ? 'paper' : 'click');
 }
 
 dialog.addEventListener('input', (event) => {
   const { name, value } = event.target;
   if (open?.kind === 'newProject') {
-    open[name] = name === 'points' ? Number(value) : value;
+    open[name] = name === 'points' ? Number(value) : name === 'big' ? value === '1' : value;
     if (name === 'name') open.error = false;
     if (name === 'genre' && isIdea(open.name)) newIdea(); // a name of one's own stays
   } else if (open?.kind === 'patch' && name === 'patch-type') open.type = value;
@@ -540,7 +642,7 @@ dialog.addEventListener('submit', (event) => {
   if (open?.kind !== 'newProject') return;
   const result = E.createProject(state, open);
   if (result.ok) close();
-  else open.error = result.error === 'name';
+  else Object.assign(open, { error: result.error === 'name', failed: result.error === 'big' });
   save();
   unlock();
   render();
@@ -565,6 +667,10 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', save);
 window.addEventListener('resize', () => placeTour(true));
 window.addEventListener('scroll', () => placeTour(), { passive: true });
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !open && room.closePanel()) render();
+});
+$('desk').addEventListener('transitionend', () => placeTour());
 window.addEventListener('storage', (event) => {
   if (!Object.values(SAVES).includes(event.key) || event.newValue === null) return;
   canSave = false; // another tab took over
@@ -580,7 +686,7 @@ if (new URLSearchParams(location.search).has('dev') && ['localhost', '127.0.0.1'
     engine: E,
     days(n = 1) { for (let i = 0; i < n; i++) E.tickDay(state); save(); render(); },
     challenge(date) { openChallenge(E.createChallenge(date)); save(); render(); },
-    seed(n) { state = E.createState(n); forgetCash(); seenLog = 0; open = null; save(); render(); },
+    seed(n) { state = E.createState(n); forget(); seenLog = 0; open = null; save(); render(); },
     edit(fn) { fn(state, E); save(); render(); },
   };
 }

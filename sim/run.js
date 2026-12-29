@@ -1,7 +1,7 @@
 // node sim/run.js [runs] [days]
 import { pathToFileURL } from 'node:url';
 import { BALANCE as B } from '../src/config/balance.js';
-import { createState, tickDay } from '../src/core/engine.js';
+import { createState, tickDay, engineLevels } from '../src/core/engine.js';
 import { STRATEGIES, PROBES } from './strategies.js';
 
 // 180 days = 30 minutes at 1x. A win is $20,000 cash at the end, an early bankruptcy
@@ -34,6 +34,7 @@ export function playRun(bot, seed, days = HORIZON) {
     endDay: state.day,
     marks,
     stats: state.stats,
+    company: { office: state.office, staff: state.staff.length, engine: engineLevels(state), wins: state.galaWins },
   };
 }
 
@@ -69,6 +70,9 @@ export function simulate(bots, runs, days = HORIZON) {
       pro: when('pro'),
       studio: when('studio'),
       sold: quantile(results.map((x) => x.stats.sold), 0.5),
+      games: quantile(results.map((x) => x.stats.released), 0.5),
+      first: when('release'),
+      'office/staff/engine/wins': ['office', 'staff', 'engine', 'wins'].map((k) => quantile(results.map((x) => x.company[k]), 0.5)).join(' / '),
     };
   }
   return rows;

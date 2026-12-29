@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Minispiele testen</title>
+  <link rel="stylesheet" href="../src/ui/style.css">
+  <style>
+    main { max-width: 720px; margin: 0 auto; padding: 12px; }
+    form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--on-mat); margin-bottom: 8px; }
+    input { width: 6em; }
+    #log { color: var(--on-mat); font-family: var(--mono); }
+  </style>
+</head>
+<body>
+<main>
+  <form id="form">
+    <label>Genre <select name="genre"></select></label>
+    <label>Seed <input name="seed" type="number" value="3"></label>
+    <label>Qualität <input name="quality" type="number" min="0" max="100" value="70"></label>
+    <button class="btn">Starten</button>
+  </form>
+  <div id="host"></div>
+  <p id="log"></p>
+</main>
+<script type="module">
+  import { startGame, GENRES } from '../src/games/index.js';
+  import { ideas } from '../src/i18n/ideas.de.js';
+
+  const form = document.getElementById('form');
+  const { genre, seed, quality } = form.elements;
+  const params = new URLSearchParams(location.search);
+  for (const g of GENRES) genre.add(new Option(g, g));
+  for (const field of [genre, seed, quality]) if (params.has(field.name)) field.value = params.get(field.name);
+
+  let game = null;
+  let best = 0;
+  let played = '';
+  function start() {
+    game?.destroy();
+    if (played !== genre.value) best = 0;
+    played = genre.value;
+    const list = ideas[genre.value];
+    game = startGame(document.getElementById('host'), {
+      genre: genre.value,
+      name: list[Math.abs(Number(seed.value)) % list.length][0],
+      seed: Number(seed.value) | 0,
+      quality: Number(quality.value),
+      best,
+      sound: (name) => new Audio(`../assets/audio/${name}.mp3`).play().catch(() => {}),
+      onEnd: ({ score }) => {
+        best = Math.max(best, score);
+        document.getElementById('log').textContent = `onEnd: ${score}`;
+      },
+    });
+  }
+  form.addEventListener('submit', (e) => { e.preventDefault(); start(); });
+  genre.addEventListener('change', start);
+  start();
+</script>
+</body>
+</html>

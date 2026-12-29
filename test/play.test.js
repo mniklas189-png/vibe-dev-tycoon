@@ -1,6 +1,7 @@
 // Finishing touch and the things that crawl over the desk.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { ready } from './fixtures/ready.js';
 import { readFileSync } from 'node:fs';
 import { BALANCE as B, TROPHIES } from '../src/config/balance.js';
 import * as E from '../src/core/engine.js';
@@ -12,7 +13,7 @@ function built(seed = 5, points = 10) {
   const s = E.createState(seed);
   s.points = 40;
   E.createProject(s, { name: 'Schnitt', genre: 'puzzle', assistant: 'careful', points });
-  s.projects[0].done = points;
+  ready(s.projects[0], points);
   return s;
 }
 const reload = (s) => parseSave(serialize(s, 1)).state;
@@ -42,9 +43,9 @@ test('finishing touch: a miss takes the bonus for good, also after a reload', ()
 test('finishing touch: needs a releasable project and a real cut', () => {
   const s = built(5, B.build.minPoints);
   const p = s.projects[0];
-  p.done = B.build.minPoints - 1;
+  p.phase = 'production';
   assert.equal(E.cutPolish(s, p.id, 0).ok, false);
-  p.done = B.build.minPoints;
+  p.phase = 'test';
   for (const bad of [NaN, undefined, -1]) assert.equal(E.cutPolish(s, p.id, bad).ok, false);
   assert.equal(p.polish, null);
 });

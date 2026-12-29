@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { ready } from './fixtures/ready.js';
 import { BALANCE as B } from '../src/config/balance.js';
 import * as E from '../src/core/engine.js';
 import { serialize, parseSave } from '../src/core/save.js';
@@ -8,6 +9,7 @@ function running(seed = 11) {
   const s = E.createState(seed);
   E.createProject(s, { name: 'Test', genre: 'puzzle', assistant: 'careful', points: 10 });
   for (let i = 0; i < 5; i++) E.tickDay(s);
+  ready(s.projects[0], 10);
   E.releaseProject(s, s.projects[0].id);
   for (let i = 0; i < 3; i++) E.tickDay(s);
   return s;

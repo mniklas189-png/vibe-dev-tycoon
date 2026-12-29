@@ -11,9 +11,9 @@ export const BALANCE = {
   // setupFee [+]: paid once per tier, never again after a downgrade
   tiers: {
     free: { maxPoints: 10, pointsPerDay: 4, costPerDay: 0, setupFee: 0, slots: 2, buildRate: 2 },
-    plus: { maxPoints: 20, pointsPerDay: 8, costPerDay: 15, setupFee: 500, slots: 3, buildRate: 3 },
-    pro: { maxPoints: 40, pointsPerDay: 18, costPerDay: 60, setupFee: 2000, slots: 5, buildRate: 5 },
-    studio: { maxPoints: 100, pointsPerDay: 50, costPerDay: 230, setupFee: 8000, slots: 8, buildRate: 10 },
+    plus: { maxPoints: 20, pointsPerDay: 8, costPerDay: 15, setupFee: 500, slots: 3, buildRate: 2.5 },
+    pro: { maxPoints: 40, pointsPerDay: 18, costPerDay: 50, setupFee: 2000, slots: 5, buildRate: 3 },
+    studio: { maxPoints: 100, pointsPerDay: 50, costPerDay: 190, setupFee: 8000, slots: 8, buildRate: 4 },
   },
   tierOrder: ['free', 'plus', 'pro', 'studio'],
 
@@ -21,8 +21,70 @@ export const BALANCE = {
     minPoints: 6,
     qualityScale: 14,
     variation: 6, // +/- quality, fixed when the project is created
-    maxProjects: 2, // [+]
     maxPointsPerProject: 60, // [+]
+  },
+
+  // How a game comes to life [+]: concept, production, test. None of the three can be skipped.
+  dev: {
+    conceptDays: 2, testDays: 2, // at least
+    bugsPerPoint: 0.45, // made while building, times the risk of the assistant
+    fixPerDay: 1.2, // found and fixed per day of testing without any tester
+    squash: 2, // a bug caught on the desk is also gone from the game in test
+    bugReviews: 1.3, bugPlayers: 0.8, maxBugs: 24, // review points and percent of launch players per bug left at release
+    hunt: { bugs: 8, max: 4, seconds: 0.95 }, // hunting by hand, once per day and project: how many show up, how many count
+  },
+  // The one big decision at the end of the concept.
+  directions: {
+    scope: { players: 25, bugs: 1.5, build: 1, quality: 0, ageing: 1 },
+    polish: { players: 0, bugs: 0.8, build: 0.75, quality: 6, ageing: 1 },
+    ideas: { players: -12, bugs: 1, build: 1, quality: 0, ageing: 0.78 },
+  },
+  // Players want more every year [+]: review points off at release.
+  standards: { everyDays: 12, max: 20 },
+  // Big productions [+]: four times the work for four times the audience.
+  big: { office: 2, staff: 3, fee: 3000, minPoints: 60, maxPoints: 240, scale: 4, bugs: 0.5, conceptDays: 4, testDays: 4, updates: 2, gala: 6 },
+
+  // Employees [+]. Output per day and level while they work on something.
+  staff: {
+    roles: { dev: 0.5, design: 0.22, test: 0.6, market: 1.1 }, // build points, quality, bugs, percent launch players
+    alone: 3, neglect: -60, // live games the boss can look after alone, and percent income lost by each one beyond that
+    care: { market: 25, other: 19 }, maxCare: 100, // percent more income per level when looking after a live game
+    maxCraft: 10, maxBuzz: 60, // limits per project for quality and launch players
+    maxLevel: 5,
+    wage: { base: 3, perLevel: 5, spread: 0.15 }, // per day
+    signing: 5, severance: 3, // days of pay
+    applicants: { max: 3, chancePerDay: 0.4, days: [5, 8], levels: { free: [1, 2], plus: [1, 3], pro: [1, 4], studio: [2, 4] } },
+    mood: { start: 75, work: 3, rest: 12, tired: 25, quits: 5, hit: 8, flop: 6 },
+    pizza: { perHead: 8, mood: 20, pauseDays: 5 },
+    raise: { days: 6, mood: -20, noticeDays: 10 }, // time to answer, and how long someone stays after a no
+  },
+  // Every employee has one habit. Factors on output, loss of mood, pay and time to the next level.
+  traits: {
+    owl: { output: 1.25, tired: 1.5 },
+    calm: { output: 0.9, tired: 0.5 },
+    teacher: { team: 0.1 }, // everyone else on the same task gets this much better
+    thrifty: { wage: 0.8, learn: 2 },
+  },
+
+  // Rooms [+]: desks for employees and projects at the same time.
+  offices: [
+    { id: 'room', staff: 1, projects: 2, fee: 0, rent: 0 },
+    { id: 'yard', staff: 3, projects: 2, fee: 400, rent: 5 },
+    { id: 'loft', staff: 5, projects: 3, fee: 2000, rent: 20 },
+    { id: 'house', staff: 8, projects: 3, fee: 12000, rent: 70 },
+  ],
+
+  // The studio's own engine [+]: a place for points and people that lasts.
+  engine: {
+    office: 1, buildRate: 2, others: 0.5, // employees who are not developers help half as much
+    costs: [15, 35, 70, 130, 220], // points per level
+    parts: { tempo: 0.08, tests: 0.1, graphics: 1.5, live: 0.05 }, // build speed, fewer bugs, quality, slower ageing
+  },
+
+  // Award show [+]: the scores of the others are known from the start of the season.
+  gala: {
+    everyDays: 60, first: 66, step: 6, max: 96, gaps: [0, 9, 20],
+    prize: [1500, 500, 150], growth: 0.8, trust: [10, 4, 2], players: 35,
   },
 
   // audience scales launch players, income scales $ per player, decline scales ageing.
@@ -49,6 +111,8 @@ export const BALANCE = {
     trendMin: -15,
     trendMax: 12,
     reviewStartSpread: 5,
+    wear: 0.35, // [+] quality lost per day, technology moves on
+    reach: 0.35, // [+] share of the audience that quality 0 can reach, quality 100 reaches all
     ageingPerMajor: 0.35, // [+] each successful major update makes the next ageing 35% faster
     moodStep: 0.8, // [+] small random market drift in percentage points, part of the shown trend
     moodDecay: 0.85, // [+]
@@ -83,7 +147,7 @@ export const BALANCE = {
     },
   },
   updateRules: {
-    headroomBase: 0.25, // [+] gain x (base + share of points still missing to 100)
+    headroomBase: 0.12, // [+] gain x (base + share of points still missing to 100)
     riskSpread: [0.4, 1.6], // [+] each patch rolls its own risk around the base risk
     riskMax: 0.75,
     cooldownDays: 2, // [+] days between two releases of the same game
@@ -91,7 +155,7 @@ export const BALANCE = {
     hypeMin: 0.25,
     rollbackDays: 3,
   },
-  beta: { points: 2, days: 1, detection: 0.85, hypeKept: 0.25, fixPoints: 1 },
+  beta: { points: 4, days: 1, detection: 0.85, hypeKept: 0.25, fixPoints: 1 },
 
   offers: {
     base: 8, perTrend: 0.2, minFactor: 3, maxFactor: 12, spread: 0.15,
@@ -181,12 +245,12 @@ export const BALANCE = {
   challenge: {
     days: 30, cash: 300, tier: 'plus',
     firstOfferDay: 8, firstDilemmaDay: 6, firstFashionDay: 3, firstRivalDay: 4,
-    marks: [1200, 2100], // good and great results, the sensible bot reaches the second one half of the time
+    marks: [900, 1500], // good and great results, the sensible bot reaches the second one half of the time
   },
 
   debt: { graceDays: 3 },
   offline: { maxDays: 20 },
-  goals: [250, 1000, 5000, 20000, 100000],
+  goals: [250, 1000, 5000, 20000, 100000, 500000, 2000000],
 };
 
 // Concrete regressions: severity scales all damage of the patch.
@@ -198,6 +262,7 @@ export const REGRESSIONS = {
 // What the two groups argue about. The texts live in i18n.
 export const TOPICS = ['movement', 'difficulty', 'weapon', 'skip', 'grind', 'interface', 'timer'];
 export const TROPHIES = ['firstRelease', 'allGenres', 'fullHouse', 'bigCrowd', 'firstSale', 'bigSale', 'gambler', 'missedBug',
-  'rollback', 'keptBig', 'cutPromise', 'peacemaker', 'comeback', 'haggler', 'firstBuy', 'flip', 'sequel', 'betterSequel', 'scoop', 'cleanCut', 'exterminator', 'fortune'];
-export const TROPHY_LIMITS = { crowd: 500, sale: 1000, gamblerRisk: 0.45, fortune: 100000, haggle: 20, bugs: 25 };
+  'rollback', 'keptBig', 'cutPromise', 'peacemaker', 'comeback', 'haggler', 'firstBuy', 'flip', 'sequel', 'betterSequel', 'scoop', 'cleanCut', 'exterminator', 'fortune',
+  'firstHire', 'fullTeam', 'bugFree', 'engine', 'bigGame', 'gala'];
+export const TROPHY_LIMITS = { crowd: 500, sale: 1000, gamblerRisk: 0.45, fortune: 100000, haggle: 20, bugs: 25, team: 5, bugFreePoints: 18, engineLevels: 10 };
 export const BUYERS = ['kaufrausch', 'onkel', 'pixelgrab', 'hedge', 'rentner'];

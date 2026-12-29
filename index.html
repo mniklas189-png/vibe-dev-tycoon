@@ -7,13 +7,24 @@
   <title>Vibe Dev Tycoon</title>
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="src/ui/style.css">
+  <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
 </head>
 <body>
   <header id="top"></header>
-  <div id="desk">
+  <div id="room" hidden>
+    <canvas id="scene" role="img"></canvas>
+    <p id="loading"></p>
+    <div id="notes"></div>
+    <div id="marks"></div>
+    <div id="says" aria-live="polite"></div>
+    <nav id="dock"></nav>
+  </div>
+  <div id="desk" tabindex="-1">
+    <div id="panel-head"></div>
     <main id="work"></main>
     <aside id="side"></aside>
   </div>
+  <div id="tip" aria-hidden="true"></div>
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="effects"></div>
   <div id="spot" hidden></div>

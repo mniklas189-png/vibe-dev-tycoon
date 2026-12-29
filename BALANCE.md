@@ -33,8 +33,8 @@ Unchanged: points, slots, quality curve, launch players, income, server costs, t
 | Hype recovers over 6 days, 2 days between updates | | stops update spam |
 | Each patch rolls its own risk | 0.4 to 1.6 × base | otherwise every major update is the same decision |
 | Market mood | up to ±2.5 points, part of the shown trend | without it the projection would be exact |
-| Build speed | 2 / 3 / 5 / 10 points per day | first release after about a minute |
-| Projects | 2 at a time, 60 points each | keeps the desk readable |
+| Build speed | 2 / 3 / 5 / 10 points per day (2 / 2.5 / 3 / 4 since the sixth version) | first release after about a minute, since the sixth version about two |
+| Projects | 2 at a time, 60 points each (3 with the second room) | keeps the desk readable |
 | A broken patch makes the buyer withdraw | | an open offer would be free insurance |
 | Day 0 waits for the first project | | reading costs no rent |
 
@@ -95,39 +95,57 @@ What the bots assume: they catch 70% of the bugs and hit the three cuts with 90%
 
 So the third cut is only worth it for those who are good at it.
 
-## Result, 300 runs each
+## Sixth version: slower, harder, and a company
 
-| Strategy | Median cash | Reaches $20,000 | Best of three | Bankrupt |
-|---|---|---|---|---|
-| Cautious | $26,798 | 97% | 91% | 0% |
-| Risky (ships directly up to 45% risk) | $20,218 | 51% | 9% | 0% |
-| Random | $474 | 0% | 0% | 29.7%, 5.3% before day 40 |
+What was wrong: a game was out after three days, and with the best tier there was nothing left to buy.
+
+- Making a game has three phases: concept (2 days, waits for a decision on the direction), production (points per day, bugs appear) and test (at least 2 days, bugs are fixed). The earliest release is about day 9 instead of 3. Known bugs cost reviews and players, so "ship or wait" is a real question.
+- One bug hunt by hand per day, at most 4 bugs.
+- Reviews lose a point every 12 days of the calendar: standards rise.
+- Quality of live games wears off, and the audience depends on it.
+- Employees: wages every day, moods, raises. They build, design, test, market, work on the engine or look after live games. One person can look after 3 live games alone, every further one earns 60% less until someone is put on it.
+- Rooms, an engine with 4 × 5 levels, big productions (4 × the points and the audience, needs rooms and 3 people) and an award show every 60 days whose rivals get better. These four are what the money is for after the best tier.
+- A beta costs 4 points instead of 2. With 2, always running one was as good as judging each case.
+- Tiers cost less per day (Pro $50, Studio $190), because wages and rent came on top.
+
+## Result, 300 runs each, 180 days
+
+Older tables above were measured with the rules of their time.
+
+| Strategy | Median cash | Reaches $20,000 | Bankrupt |
+|---|---|---|---|
+| Cautious | $18,739 | 39% | 0% |
+| Risky (ships directly up to 45% risk) | $17,018 | 25% | 0% |
+| Random | $0 | 0% | 85.7%, 41.3% before day 40 |
 
 One habit changed at a time, everything else equal:
 
 | Habit | Median cash |
 |---|---|
-| Beta above 20% risk, sells when the price is right, asks 10% more, sequels after 20 days | $29,514 |
-| Hotfixes instead of content updates | $29,766 |
-| Always beta | $28,232 |
-| Never beta | $17,357 |
-| Never sells | $19,836 |
-| Always sells | $28,062 |
-| No sequels / at once / after 20 days / after 30 days | $27,362 / $28,405 / $29,514 / $28,960 |
-| Ignores rival releases | $28,709 |
-| Never haggles / asks 20% / asks 35% | $27,197 / $28,671 / $26,916 |
-| Never buys on the market place | $28,737 |
-| Promises nothing / small / medium / big | $25,585 / $27,526 / $29,279 / $30,793 |
-| Player groups: core / casual / compromise / ignore | $29,261 / $29,439 / $29,081 / $28,320 |
-| No updates at all | $3,832 |
-| Free tier only | $15,106 |
+| Judges each case, hires after the matching tier | $19,446 |
+| Always beta / never beta | $18,582 / $14,119 |
+| Never sells / always sells | $17,967 / $15,482 |
+| Direction by case / always content / always polish / always crazy | $19,446 / $18,476 / $18,601 / $18,860 |
+| Never hunts bugs | $17,409 |
+| Never hires | $17,492 |
+| Hires too early | $11,904 |
+| Hires, but nobody looks after live games | $8,468 |
+| No pizza / no breaks | $18,157 / $17,981 |
+| No engine / no big productions | $18,477 / $17,524 |
+| Free tier only | $15,125 |
 | Freelance only | $3,079 |
 
-Two definitions moved after results were in:
+After 360 days (60 runs), where the company pays off:
 
-- The target was $5,000 at first. Every sensible bot reached it, so it became $20,000.
-- The first risky bot shipped everything directly and never came first. It lives on as the `reckless` probe ($5,713).
+| Habit | Median cash |
+|---|---|
+| Everything | $183,342 |
+| No engine | $167,805 |
+| No big productions | $75,900 |
+| Never hires | $56,095 |
 
-Known soft spots: always running a beta is only 4% behind judging each case. Rival releases cost those who ignore them little (3%). Bots that manage their money never go bankrupt, small hotfixes are as good as content updates, and buying on the market place neither helps nor hurts the bots.
+The target did not move: $20,000 on day 180 was reached by 97% of the careful runs before, now by about 40%, which is what "harder" was meant to do. The challenge marks went to $900 and $1,500 (medians: judging 926, cautious 874, risky 1,234, without employees 1,497).
 
-Reference cases: cooling, offer $54 and holding $53. Growing, offer $216 and holding $469 (brief: $490; the audience limit takes the difference).
+Known soft spots: in the short daily challenge employees do not pay off, whoever works alone gets further. The runs with employees also vary more, because the last investments have not come back yet on day 180. Big productions are by far the strongest thing in the late game. Fixing the last bugs or not (shipping as soon as allowed: $19,340) hardly matters to the bots, because they hunt by hand.
+
+Reference cases: growing, holding $440 (brief: $490; wear and the audience limit take the difference).
